@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/bg_app_royal" android:keepScreenOn="true">
+    <LinearLayout android:id="@+id/hubContentBox" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="12dp" android:visibility="invisible">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal"
+            android:gravity="center_vertical" android:background="#4D050A16" android:paddingHorizontal="12dp" android:layout_marginBottom="8dp">
+            <ImageView android:id="@+id/ivHubHeaderIcon" android:layout_width="34dp" android:layout_height="34dp"/>
+            <TextView android:id="@+id/tvHubHeaderTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="NETFLIX" android:textColor="@color/white" android:textSize="18sp" android:textStyle="bold"
+                android:layout_marginStart="10dp" android:layout_marginEnd="14dp"/>
+            <Button android:id="@+id/btnHubTabMovies" android:layout_width="110dp" android:layout_height="34dp" android:padding="0dp"
+                android:background="@drawable/bg_gold_focus" android:text="🎬 الأفلام" android:textAllCaps="false"
+                android:textColor="@color/gold_shine" android:textStyle="bold" android:layout_marginEnd="8dp"
+                android:stateListAnimator="@animator/scale_on_focus"/>
+            <Button android:id="@+id/btnHubTabSeries" android:layout_width="115dp" android:layout_height="34dp" android:padding="0dp"
+                android:background="@drawable/bg_gold_focus" android:text="🎞️ المسلسلات" android:textAllCaps="false"
+                android:textColor="@color/white" android:textStyle="bold" android:layout_marginEnd="12dp"
+                android:stateListAnimator="@animator/scale_on_focus"/>
+            <EditText android:id="@+id/etHubSearch" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1"
+                android:background="@drawable/bg_gold_card" android:hint="🔍 ابحث..." android:textColor="@color/white"
+                android:textColorHint="@color/silver" android:textSize="12sp" android:paddingHorizontal="12dp"
+                android:layout_marginEnd="10dp" android:singleLine="true"/>
+            <Button android:id="@+id/btnHubBack" android:layout_width="80dp" android:layout_height="34dp" android:padding="0dp"
+                android:background="@drawable/bg_gold_focus" android:text="🔙 رجوع" android:textAllCaps="false"
+                android:textColor="@color/white" android:stateListAnimator="@animator/scale_on_focus"/>
+        </LinearLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvHubCategories"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:padding="4dp" android:clipChildren="false" android:clipToPadding="false"/>
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvHubPosters"
+                android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone"/>
+            <LinearLayout android:id="@+id/boxHubLoading" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/bg_popup_glass" android:padding="20dp" android:visibility="gone">
+                <ProgressBar android:layout_width="42dp" android:layout_height="42dp" android:indeterminateTint="@color/gold_main"/>
+                <TextView android:id="@+id/tvHubStatus" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="جاري تحميل الباقات..." android:textColor="@color/gold_shine" android:textSize="13sp"
+                    android:layout_marginTop="10dp"/>
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+    <FrameLayout android:id="@+id/hubIntroOverlay" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#000000" android:clickable="true" android:focusable="true">
+        <androidx.media3.ui.PlayerView android:id="@+id/pvHubIntroVideo" android:layout_width="match_parent"
+            android:layout_height="match_parent" app:use_controller="false" app:resize_mode="fit"/>
+    </FrameLayout>
+</FrameLayout>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- التقعر السفلي ثلاثي الأبعاد للكرة -->
+  <item><shape android:shape="oval"><gradient android:type="radial" android:gradientRadius="36dp" android:centerX="0.5" android:centerY="0.42" android:startColor="#00000000" android:centerColor="#12000000" android:endColor="#77000000"/></shape></item>
+  <!-- اللمعة الزجاجية العلوية المائلة (3D Specular Highlight) -->
+  <item android:left="10dp" android:right="10dp" android:top="3dp" android:bottom="34dp">
+    <shape android:shape="oval"><gradient android:angle="270" android:startColor="#75FFFFFF" android:centerColor="#22FFFFFF" android:endColor="#00FFFFFF"/></shape>
+  </item>
+  <!-- الحافة الكريستالية اللماعة -->
+  <item><shape android:shape="oval"><stroke android:width="1.6dp" android:color="#88FFFFFF"/></shape></item>
+</layer-list>

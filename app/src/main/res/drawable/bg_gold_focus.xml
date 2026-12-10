@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- حالة التركيز أو التحديد (توهج ذهبي وحواف دائرية) -->
+    <item android:state_focused="true">
+        <layer-list>
+            <!-- الظل الخارجي -->
+            <item><shape android:shape="rectangle"><corners android:radius="18dp"/><solid android:color="#80000000"/></shape></item>
+            <!-- التدرج الداخلي -->
+            <item android:bottom="2dp" android:top="2dp" android:left="2dp" android:right="2dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="16dp"/>
+                    <gradient android:angle="90" android:startColor="#FF3A2E12" android:centerColor="#FF14141F" android:endColor="#FF0A0A12"/>
+                    <stroke android:width="2dp" android:color="#FFFFD700"/>
+                </shape>
+            </item>
+            <!-- اللمعان العلوي -->
+            <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="30dp">
+                <shape android:shape="rectangle"><corners android:radius="12dp"/><gradient android:angle="90" android:startColor="#55FFFFFF" android:endColor="#00FFFFFF"/></shape>
+            </item>
+        </layer-list>
+    </item>
+    
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp"/>
+            <solid android:color="#33FFD700"/>
+            <stroke android:width="2dp" android:color="#FFFFD700"/>
+        </shape>
+    </item>
+    
+    <!-- الحالة العادية (بدون تحديد) -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp"/>
+            <solid android:color="#1AFFFFFF"/>
+            <stroke android:width="1dp" android:color="#33FFFFFF"/>
+        </shape>
+    </item>
+</selector>

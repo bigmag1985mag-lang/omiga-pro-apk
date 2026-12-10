@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- خلفية خضراء زمردية إسلامية ملكية -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="135"
+                android:startColor="#082315"
+                android:centerColor="#0E3823"
+                android:endColor="#06180E" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+
+    <!-- إطار زخرفي خارجي بلون الذهب الخالص -->
+    <item>
+        <shape android:shape="rectangle">
+            <stroke android:width="2dp" android:color="#D4AF37" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+
+    <!-- إطار زخرفي داخلي رقيق يعطي انطباع المصحف الشريف -->
+    <item android:top="6dp" android:bottom="6dp" android:left="6dp" android:right="6dp">
+        <shape android:shape="rectangle">
+            <stroke android:width="1dp" android:color="#66D4AF37" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+</layer-list>

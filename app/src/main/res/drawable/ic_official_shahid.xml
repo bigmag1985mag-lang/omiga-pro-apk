@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" android:height="120dp" android:viewportWidth="120" android:viewportHeight="120">
+  <path android:fillColor="#07131E" android:pathData="M60,0 A60,60 0 1,1 59.9,0 Z"/>
+  <path android:strokeColor="#00E676" android:strokeWidth="3" android:pathData="M60,4 A56,56 0 1,1 59.9,4 Z"/>
+  <!-- النقاط الثلاث المميزة لشعار شاهد بالأخضر والأزرق المتدرج -->
+  <path android:fillColor="#00E676" android:pathData="M36,42 a8.5,8.5 0 1,0 0.1,0 z"/>
+  <path android:fillColor="#00D4B4" android:pathData="M60,30 a9.5,9.5 0 1,0 0.1,0 z"/>
+  <path android:fillColor="#00B0FF" android:pathData="M84,42 a8.5,8.5 0 1,0 0.1,0 z"/>
+  <!-- قوس شاهد السفلي المضيء -->
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M30,72 Q60,88 90,72"/>
+  <path android:fillColor="#FFE885" android:pathData="M48,86 h24 a4,4 0 0,1 0,8 h-24 a4,4 0 0,1 0,-8 z"/>
+</vector>

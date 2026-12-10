@@ -1,0 +1,776 @@
+package com.omiga.proplayer.ui
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.*
+import okhttp3.*
+import org.json.*
+import java.io.*
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+data class StalkerAuthSession(
+  val endpoint: String,
+  val baseOrigin: String,
+  val headers: Map<String, String>, val token: String = ""
+)
+
+object IptvRepository {
+  private val client: OkHttpClient by lazy {
+    try {
+      val tm = arrayOf<javax.net.ssl.TrustManager>(object : javax.net.ssl.X509TrustManager {
+        override fun checkClientTrusted(c: Array<java.security.cert.X509Certificate>, a: String) {}
+        override fun checkServerTrusted(c: Array<java.security.cert.X509Certificate>, a: String) {}
+        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+      })
+      val sc = javax.net.ssl.SSLContext.getInstance("TLS")
+      sc.init(null, tm, java.security.SecureRandom())
+      OkHttpClient.Builder().connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES)).retryOnConnectionFailure(true)
+        .sslSocketFactory(sc.socketFactory, tm[0] as javax.net.ssl.X509TrustManager)
+        .hostnameVerifier { _, _ -> true }
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+    } catch (_: Exception) { OkHttpClient() }
+  }
+
+  private val memCache = ConcurrentHashMap<String, List<StreamChannel>>()
+  private val omigaInflight = ConcurrentHashMap<String, Deferred<List<StreamChannel>>>()
+  private val omigaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val OMIGA_SE_RX = Regex("""s\d{1,2}[\s._-]*e\d{1,2}""", RegexOption.IGNORE_CASE)
+  private val stalkerCache = ConcurrentHashMap<String, StalkerAuthSession>()
+  var lastPlaybackHeaders: Map<String, String> = emptyMap()
+
+  private const val MAG_UA = "Mozilla/5.0 (QtEmbedded; U; Linux; C) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
+
+  fun clearAllCache() {
+    memCache.clear()
+    stalkerCache.clear()
+  }
+
+  private fun httpGet(url: String, headers: Map<String, String> = emptyMap(), ua: String = "VLC/3.0.20 LibVLC/3.0.20"): String {
+    val rb = Request.Builder().url(url).header("User-Agent", ua).header("Accept-Encoding", "gzip")
+    headers.forEach { (k, v) -> rb.header(k, v) }
+    client.newCall(rb.build()).execute().use { resp ->
+      val body = resp.body ?: return ""
+      val stream = if (resp.header("Content-Encoding", "")?.contains("gzip", true) == true)
+        java.util.zip.GZIPInputStream(body.byteStream()) else body.byteStream()
+      return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+  }
+
+  private fun cleanJsonBody(raw: String): String {
+    val start = raw.indexOf('{')
+    val startArr = raw.indexOf('[')
+    if (start == -1 && startArr == -1) return raw.trim()
+    if (start != -1 && (startArr == -1 || start < startArr)) return raw.substring(start).trim()
+    return raw.substring(startArr).trim()
+  }
+
+  // =========================================================================
+  // محرك STALKER / MINISTRA الشامل لجميع أنواع البورتالات (MAG250 / MAG254)
+  // =========================================================================
+  private fun stalkerHandshakeUniversal(rawPortalUrl: String, macInput: String, forceFresh: Boolean = false): StalkerAuthSession {
+    val cleanMac = macInput.trim().uppercase().replace("-", ":").replace(Regex("[^0-9A-F:]"), "").ifEmpty { "00:1A:79:44:55:66" }
+    val cacheKey = "${rawPortalUrl.trim()}|$cleanMac"
+    if (!forceFresh) stalkerCache[cacheKey]?.let { return it }
+
+    var inputUrl = rawPortalUrl.trim()
+    if (!inputUrl.startsWith("http", true)) inputUrl = "http://$inputUrl"
+
+    val serverCookies = mutableListOf<String>()
+    var resolvedUrl = inputUrl
+    try {
+      val probe = Request.Builder().url(inputUrl).header("User-Agent", MAG_UA).header("Accept-Encoding", "identity").build()
+      client.newCall(probe).execute().use { resp ->
+        resolvedUrl = resp.request.url.toString()
+        resp.headers("Set-Cookie").forEach { sc ->
+          val kv = sc.substringBefore(";").trim()
+          if (kv.isNotEmpty() && !kv.startsWith("mac=", true)) serverCookies.add(kv)
+        }
+      }
+    } catch (_: Exception) {}
+
+    val parsed = Uri.parse(resolvedUrl)
+    val origin = "${parsed.scheme}://${parsed.authority}"
+    var pathPart = (parsed.path ?: "").trimEnd('/')
+    listOf("/c/index.html", "/index.html", "/c", "/portal.php", "/server/load.php", "/stalker_portal/c", "/stalker_portal/server/load.php", "/ministra/c").forEach { suf ->
+      if (pathPart.endsWith(suf, true)) pathPart = pathPart.dropLast(suf.length)
+    }
+    val rootWithSub = origin + pathPart
+
+    val candidates = linkedSetOf(
+      "$rootWithSub/portal.php" to "$rootWithSub/c/",
+      "$rootWithSub/server/load.php" to "$rootWithSub/c/",
+      "$rootWithSub/stalker_portal/server/load.php" to "$rootWithSub/stalker_portal/c/",
+      "$origin/stalker_portal/server/load.php" to "$origin/stalker_portal/c/",
+      "$origin/portal.php" to "$origin/c/",
+      "$origin/server/load.php" to "$origin/c/",
+      "$origin/c/portal.php" to "$origin/c/",
+      "$origin/ministra/portal.php" to "$origin/ministra/c/"
+    )
+
+    val sn = SecurityVault.sha256("SN_$cleanMac").uppercase().take(13)
+    val devId = SecurityVault.sha256("DEV1_$cleanMac").uppercase()
+    val devId2 = SecurityVault.sha256("DEV2_$cleanMac").uppercase()
+    val sig = SecurityVault.sha256("$sn$cleanMac").uppercase()
+
+    val macCookies = listOf(
+      "mac=$cleanMac; stb_lang=en; timezone=Europe/Paris; adid=$sn",
+      "mac=${URLEncoder.encode(cleanMac, "UTF-8")}; stb_lang=en; timezone=Europe/Paris"
+    )
+
+    for ((ep, ref) in candidates) {
+      for (mc in macCookies) {
+        try {
+          val h = mutableMapOf(
+            "Cookie" to (serverCookies + mc).joinToString("; "),
+            "X-User-Agent" to "Model: MAG254; Link: WiFi",
+            "Referer" to ref,
+            "Accept" to "*/*",
+            "Accept-Encoding" to "identity",
+            "Connection" to "Keep-Alive"
+          )
+          // بعض البوابات لا تقبل token فارغاً في البداية وتطلب handshake مباشر
+          for (hsUrl in listOf("$ep?type=stb&action=handshake&token=&JsHttpRequest=1-xml", "$ep?type=stb&action=handshake&prehash=0&JsHttpRequest=1-xml")) {
+            val req = Request.Builder().url(hsUrl).header("User-Agent", MAG_UA)
+            h.forEach { (k, v) -> req.header(k, v) }
+            var body = ""
+            client.newCall(req.build()).execute().use { r ->
+              r.headers("Set-Cookie").forEach { sc ->
+                val kv = sc.substringBefore(";").trim()
+                if (kv.isNotEmpty() && !kv.startsWith("mac=", true) && !serverCookies.contains(kv)) serverCookies.add(kv)
+              }
+              body = cleanJsonBody(r.body?.string() ?: "")
+            }
+            if (body.contains("token")) {
+              val jsObj = JSONObject(body).optJSONObject("js")
+              val tk = jsObj?.optString("token") ?: ""
+              val rnd = jsObj?.optString("random") ?: ""
+              if (tk.isNotEmpty()) {
+                h["Cookie"] = (serverCookies + mc).joinToString("; ")
+                h["Authorization"] = "Bearer $tk"
+                val metrics = URLEncoder.encode("""{"mac":"$cleanMac","sn":"$sn","model":"MAG254","type":"STB","uid":"$devId","random":"$rnd"}""", "UTF-8")
+                try { httpGet("$ep?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A%200.2.18-r23-254&num_banks=2&sn=$sn&stb_type=MAG254&client_type=STB&image_version=218&video_out=hdmi&device_id=$devId&device_id2=$devId2&signature=$sig&auth_second_step=1&hw_version=2.6-IB-00&not_valid_token=0&metrics=$metrics&token=$tk&JsHttpRequest=1-xml", h, MAG_UA) } catch (_: Exception) {}
+                try { httpGet("$ep?type=stb&action=do_auth&login=&password=&device_id=$devId&device_id2=$devId2&token=$tk&JsHttpRequest=1-xml", h, MAG_UA) } catch (_: Exception) {}
+                val session = StalkerAuthSession(ep, origin, h, tk)
+                stalkerCache[cacheKey] = session
+                return session
+              }
+            }
+          }
+        } catch (_: Exception) {}
+      }
+    }
+    return StalkerAuthSession("$rootWithSub/portal.php", origin, mapOf("Cookie" to "mac=$cleanMac; stb_lang=en; timezone=Europe/Paris", "X-User-Agent" to "Model: MAG254; Link: WiFi"), "")
+  }
+
+  private fun parseStalkerArray(rawBody: String): JSONArray {
+    val clean = cleanJsonBody(rawBody)
+    if (clean.isEmpty()) return JSONArray()
+    return try {
+      if (clean.startsWith("[")) return JSONArray(clean)
+      val root = JSONObject(clean)
+      val js = root.opt("js") ?: root.opt("data") ?: return JSONArray()
+      when (js) {
+        is JSONArray -> js
+        is JSONObject -> js.optJSONArray("data") ?: js.optJSONArray("channels") ?: JSONArray()
+        else -> JSONArray()
+      }
+    } catch (_: Exception) { JSONArray() }
+  }
+
+  private fun normalizeStalkerLogo(logo: String, origin: String): String {
+    val l = logo.trim()
+    if (l.isEmpty() || l == "null") return ""
+    if (l.startsWith("http", true)) return l
+    return if (l.startsWith("/")) "$origin$l" else "$origin/stalker_portal/misc/logos/320/$l"
+  }
+
+  private fun fetchStalkerUniversal(pl: PlaylistConfig, mode: ContentMode): List<StreamChannel> {
+    var sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, false)
+    if (sess.token.isEmpty()) sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
+    val ep = sess.endpoint; val h = sess.headers; val origin = sess.baseOrigin; val tk = sess.token
+
+    if (mode == ContentMode.MOVIES || mode == ContentMode.SERIES) {
+      val typeParam = if (mode == ContentMode.SERIES) "series" else "vod"
+      val catMap = HashMap<String, String>()
+      try {
+        val cArr = parseStalkerArray(httpGet("$ep?type=$typeParam&action=get_categories&token=$tk&JsHttpRequest=1-xml", h, MAG_UA))
+        for (i in 0 until cArr.length()) {
+          val o = cArr.getJSONObject(i); val id = o.optString("id")
+          if (id.isNotEmpty() && id != "*") catMap[id] = o.optString("title", "VOD")
+        }
+      } catch (_: Exception) {}
+      val out = mutableListOf<StreamChannel>()
+      for (page in 1..6) {
+        try {
+          val dArr = parseStalkerArray(httpGet("$ep?type=$typeParam&action=get_ordered_list&category=*&p=$page&sortby=added&token=$tk&JsHttpRequest=1-xml", h, MAG_UA))
+          if (dArr.length() == 0) break
+          for (i in 0 until dArr.length()) {
+            val v = dArr.getJSONObject(i)
+            val grp = catMap[v.optString("category_id")] ?: "Stalker VOD"
+            val pic = normalizeStalkerLogo(v.optString("screenshot_uri").ifEmpty { v.optString("pic") }, origin)
+            val cmd = v.optString("cmd").ifEmpty { "movie ${v.optString("id")}" }
+            out.add(StreamChannel(v.optString("id", "${out.size}"), out.size + 1, v.optString("name", v.optString("o_name", "VOD")), pic, grp, cmd, "4K VOD", grp, isStalkerCmd = true, playlist = pl))
+          }
+        } catch (_: Exception) { break }
+      }
+      return out
+    }
+
+    val genreMap = LinkedHashMap<String, String>()
+    try {
+      val gArr = parseStalkerArray(httpGet("$ep?type=itv&action=get_genres&token=$tk&JsHttpRequest=1-xml", h, MAG_UA))
+      for (i in 0 until gArr.length()) {
+        val g = gArr.getJSONObject(i); val gid = g.optString("id"); val gTitle = g.optString("title", "Channels")
+        if (gid.isNotEmpty() && gid != "*" && !gTitle.equals("All", true)) genreMap[gid] = gTitle
+      }
+    } catch (_: Exception) {}
+
+    val out = ArrayList<StreamChannel>()
+    try {
+      val rawAll = httpGet("$ep?type=itv&action=get_all_channels&force_ch_link_check=0&token=$tk&JsHttpRequest=1-xml", h, MAG_UA)
+      if (rawAll.contains("Authorization failed", true)) {
+        sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
+      }
+      val data = parseStalkerArray(rawAll)
+      for (i in 0 until data.length()) {
+        val c = data.getJSONObject(i)
+        val grp = genreMap[c.optString("tv_genre_id")] ?: "General TV"
+        val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
+        val logo = normalizeStalkerLogo(c.optString("logo"), origin)
+        if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "$i"), c.optInt("number", i + 1), c.optString("name", "CH ${i + 1}"), logo, grp, cmd, "Live Broadcast HD", grp, isStalkerCmd = true, playlist = pl))
+      }
+    } catch (_: Exception) {}
+
+    // جلب حسب كل باقة أو بالصفحات للبوابات الحديثة المقيدة!
+    if (out.isEmpty()) {
+      val gTargets = if (genreMap.isNotEmpty()) genreMap.entries.take(15).map { it.key to it.value } else listOf("*" to "Live TV")
+      for ((gid, gName) in gTargets) {
+        for (page in 1..4) {
+          try {
+            val pArr = parseStalkerArray(httpGet("$ep?type=itv&action=get_ordered_list&genre=${URLEncoder.encode(gid,"UTF-8")}&force_ch_link_check=0&p=$page&token=${sess.token}&JsHttpRequest=1-xml", sess.headers, MAG_UA))
+            if (pArr.length() == 0) break
+            for (i in 0 until pArr.length()) {
+              val c = pArr.getJSONObject(i)
+              val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
+              val logo = normalizeStalkerLogo(c.optString("logo"), origin)
+              if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "${out.size}"), c.optInt("number", out.size + 1), c.optString("name", "CH ${out.size + 1}"), logo, gName, cmd, "Live Broadcast HD", gName, isStalkerCmd = true, playlist = pl))
+            }
+          } catch (_: Exception) { break }
+        }
+      }
+    }
+    return out
+  }
+
+  suspend fun refreshHaramLiveStreamsFromDirectory() = withContext(Dispatchers.IO) {
+    try {
+      val raw = httpGet("https://iptv-org.github.io/api/streams.json")
+      val arr = JSONArray(raw)
+      val makkah = mutableListOf<String>()
+      val madinah = mutableListOf<String>()
+      for (i in 0 until arr.length()) {
+        val o = arr.getJSONObject(i)
+        val ch = o.optString("channel")
+        val u = o.optString("url")
+        if (u.endsWith(".m3u8")) {
+          if (ch.contains("AlQuranAlKareem", true) || ch.contains("SaudiQuran", true)) makkah.add(u)
+          if (ch.contains("AlSunnahAlNabawiyah", true) || ch.contains("SaudiSunnah", true)) madinah.add(u)
+        }
+      }
+      if (makkah.isNotEmpty()) QuranLibrary.MAKKAH_URLS = (makkah + QuranLibrary.MAKKAH_URLS).distinct()
+      if (madinah.isNotEmpty()) QuranLibrary.MADINAH_URLS = (madinah + QuranLibrary.MADINAH_URLS).distinct()
+    } catch (_: Exception) {}
+  }
+
+  suspend fun fetchTrendingHeroBackdrops(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+    try {
+      val metas = JSONObject(httpGet("https://v3-cinemeta.strem.io/catalog/movie/top.json")).optJSONArray("metas") ?: return@withContext emptyList()
+      val out = mutableListOf<Pair<String, String>>()
+      for (i in 0 until minOf(metas.length(), 15)) {
+        val m = metas.getJSONObject(i)
+        val bg = m.optString("background").replace("/medium/", "/large/").replace("/medium/", "/large/")
+        val name = m.optString("name")
+        if (bg.startsWith("http")) out.add("$name • Trending 4K Cinema" to bg)
+      }
+      out
+    } catch (_: Exception) { emptyList() }
+  }
+
+  suspend fun resolvePlayableUrl(ch: StreamChannel): String = withContext(Dispatchers.IO) {
+    lastPlaybackHeaders = emptyMap()
+    if (ch.id == "q_makkah") {
+      if (QuranLibrary.MAKKAH_URLS.size <= 4) refreshHaramLiveStreamsFromDirectory()
+      return@withContext QuranLibrary.MAKKAH_URLS.first()
+    }
+    if (ch.id == "q_madinah") {
+      if (QuranLibrary.MADINAH_URLS.size <= 4) refreshHaramLiveStreamsFromDirectory()
+      return@withContext QuranLibrary.MADINAH_URLS.first()
+    }
+    val pl = ch.playlist ?: return@withContext ch.streamUrl
+    try {
+      if (ch.isStalkerCmd) {
+        var sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, false)
+        lastPlaybackHeaders = mapOf("User-Agent" to MAG_UA, "Cookie" to (sess.headers["Cookie"] ?: ""))
+        var rawCmd = ch.streamUrl.trim()
+
+        if (rawCmd.startsWith("http", true) && !rawCmd.contains("localhost") && !rawCmd.contains("127.0.0.1") && !rawCmd.contains("/ch/")) {
+          return@withContext rawCmd
+        }
+
+        val isVod = ch.epgNow.contains("VOD", true)
+        val t = if (isVod) "vod" else "itv"
+        var res = cleanJsonBody(httpGet("${sess.endpoint}?type=$t&action=create_link&cmd=${URLEncoder.encode(rawCmd, "UTF-8")}&series=&forced_storage=undefined&disable_ad=0&download=0&force_ch_link_check=0&token=${sess.token}&JsHttpRequest=1-xml", sess.headers, MAG_UA))
+        if (res.contains("Authorization failed", true) || !res.contains("cmd")) {
+          sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
+          lastPlaybackHeaders = mapOf("User-Agent" to MAG_UA, "Cookie" to (sess.headers["Cookie"] ?: ""))
+          res = cleanJsonBody(httpGet("${sess.endpoint}?type=$t&action=create_link&cmd=${URLEncoder.encode(rawCmd, "UTF-8")}&token=${sess.token}&JsHttpRequest=1-xml", sess.headers, MAG_UA))
+        }
+        var lnk = JSONObject(res).optJSONObject("js")?.optString("cmd", rawCmd) ?: rawCmd
+        if (lnk.contains("http", true)) lnk = lnk.substring(lnk.indexOf("http", ignoreCase = true)).trim()
+        else if (lnk.contains(" ")) lnk = lnk.substringAfterLast(" ").trim()
+        if (lnk.startsWith("/")) lnk = "${sess.baseOrigin}$lnk"
+        if (lnk.contains("://localhost")) lnk = lnk.replace("http://localhost", sess.baseOrigin).replace("https://localhost", sess.baseOrigin)
+        val rawHttp = Regex("https?://\\S+").find(rawCmd)?.value
+        val emptyStream = Regex("[?&]stream=(&|\$)").containsMatchIn(lnk)
+        if (rawHttp != null && (emptyStream || !lnk.startsWith("http", true))) return@withContext rawHttp
+        return@withContext lnk
+      }
+    } catch (_: Exception) {}
+    Regex("https?://\\S+").find(ch.streamUrl)?.value ?: ch.streamUrl
+  }
+
+  // =========================================================================
+  // بقية المحركات: القرآن + Xtream + M3U + المنصات الـ 6 السريعة + الترجمة
+  // =========================================================================
+  suspend fun fetchSurahAyahsWithPages(surahNum: Int): List<AyahPageItem> = withContext(Dispatchers.IO) {
+    val defPg = QuranLibrary.SURAH_START_PAGE[(surahNum - 1).coerceIn(0, 113)]
+    try {
+      val body = httpGet("https://api.alquran.cloud/v1/surah/$surahNum/quran-uthmani")
+      val arr = JSONObject(body).getJSONObject("data").getJSONArray("ayahs")
+      (0 until arr.length()).map { i -> val o = arr.getJSONObject(i); AyahPageItem("${o.optString("text")} ﴿${o.optInt("numberInSurah")}﴾", o.optInt("page", defPg)) }
+    } catch (_: Exception) { listOf(AyahPageItem("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", defPg)) }
+  }
+
+  private fun normalizeXtreamPl(pl: PlaylistConfig): PlaylistConfig {
+    var raw = pl.serverUrl.trim(); if (!raw.startsWith("http")) raw = "http://$raw"
+    if (raw.contains("get.php") && raw.contains("username=")) {
+      try {
+        val u = Uri.parse(raw); val usr = u.getQueryParameter("username") ?: ""; val pwd = u.getQueryParameter("password") ?: ""
+        if (usr.isNotEmpty()) return pl.copy(type = "xtream", serverUrl = "${u.scheme}://${u.authority}", username = usr, password = pwd)
+      } catch (_: Exception) {}
+    }
+    return pl
+  }
+
+  suspend fun fetchMediaDetails(ch: StreamChannel): SeriesDetailMeta = withContext(Dispatchers.IO) {
+    if (ch.streamUrl.startsWith("ia://")) return@withContext LegalCinemaProvider.resolveArchiveItem(ch)
+    val pl = ch.playlist?.let { normalizeXtreamPl(it) }
+    if (!ch.isSeriesItem) {
+      var finalUrl = ch.streamUrl
+      var plot = "متوفر بجودة فائقة الوضوح 4K/FHD مع دعم تبديل الصوت (الفرنسية / الإنجليزية / العربية) والترجمة الفورية (العربية / الفرنسية / الإنجليزية)."
+      var genre = ch.groupName; var rating = "★ 8.9"; var backdrop = ch.logo
+      if (pl != null && pl.type.lowercase() == "xtream" && !ch.id.startsWith("lic_")) {
+        try {
+          val host = pl.serverUrl.trim().let { if (!it.startsWith("http")) "http://$it" else it }.trimEnd('/')
+          val res = JSONObject(httpGet("$host/player_api.php?username=${URLEncoder.encode(pl.username,"UTF-8")}&password=${URLEncoder.encode(pl.password,"UTF-8")}&action=get_vod_info&vod_id=${ch.id}"))
+          val inf = res.optJSONObject("info")
+          if (inf != null) {
+            plot = inf.optString("plot", inf.optString("description", plot)).takeIf { it.isNotEmpty() && it != "null" } ?: plot
+            genre = inf.optString("genre", genre).takeIf { it.isNotEmpty() && it != "null" } ?: genre
+            rating = "★ " + (inf.optString("rating", "8.8").takeIf { it.isNotEmpty() && it != "null" } ?: "8.8")
+            backdrop = inf.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.isNotEmpty() } ?: inf.optString("movie_image", backdrop)
+          }
+          val ext = res.optJSONObject("movie_data")?.optString("container_extension")?.takeIf { it.isNotEmpty() && it != "null" }
+          if (ext != null && ch.id.isNotEmpty()) finalUrl = "$host/movie/${pl.username}/${pl.password}/${ch.id}.$ext"
+        } catch (_: Exception) {}
+      }
+      return@withContext SeriesDetailMeta(ch.name, plot, genre, rating, backdrop, mapOf("1" to listOf(EpisodeUiItem("1", 1, ch.name, backdrop.ifEmpty { ch.logo }, finalUrl))))
+    }
+    if (pl == null) return@withContext SeriesDetailMeta(ch.name, ch.groupName, "Series", "★ 8.6", ch.logo, emptyMap())
+    try {
+      val host = pl.serverUrl.trim().let { if (!it.startsWith("http")) "http://$it" else it }.trimEnd('/')
+      val u = URLEncoder.encode(pl.username, "UTF-8"); val p = URLEncoder.encode(pl.password, "UTF-8")
+      val root = JSONObject(httpGet("$host/player_api.php?username=$u&password=$p&action=get_series_info&series_id=${ch.streamUrl}"))
+      val info = root.optJSONObject("info") ?: JSONObject()
+      val plot = info.optString("plot", "متاح بجميع المواسم والحلقات مع الترجمة والمسارات الصوتية.").ifEmpty { ch.groupName }
+      val genre = info.optString("genre", ch.groupName).ifEmpty { "Drama" }
+      val rating = "★ " + info.optString("rating", "8.7").ifEmpty { "8.7" }
+      val backdrop = info.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.isNotEmpty() } ?: info.optString("cover", ch.logo)
+
+      val seasonsMap = linkedMapOf<String, List<EpisodeUiItem>>()
+      val epsObj = root.optJSONObject("episodes") ?: JSONObject()
+      for (sKey in epsObj.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 99 }) {
+        val arr = epsObj.getJSONArray(sKey)
+        val list = (0 until arr.length()).map { i ->
+          val e = arr.getJSONObject(i); val id = e.optString("id"); val ext = e.optString("container_extension", "mp4").takeIf { it.isNotEmpty() && it != "null" } ?: "mp4"
+          val thumb = e.optJSONObject("info")?.optString("movie_image")?.takeIf { it.isNotEmpty() } ?: ""
+          EpisodeUiItem(sKey, e.optInt("episode_num", i + 1), e.optString("title", "Episode ${i + 1}"), thumb, "$host/series/${pl.username}/${pl.password}/$id.$ext")
+        }
+        if (list.isNotEmpty()) seasonsMap[sKey] = list
+      }
+      SeriesDetailMeta(ch.name, plot, genre, rating, backdrop, seasonsMap)
+    } catch (_: Exception) { SeriesDetailMeta(ch.name, ch.groupName, "Series", "★ 8.6", ch.logo, emptyMap()) }
+  }
+
+  suspend fun checkGlobalCloudActivation(ctx: Context): Boolean = withContext(Dispatchers.IO) {
+    try {
+      val topic = SecurityVault.getGlobalCloudTopic(ctx)
+      val body = httpGet("https://ntfy.sh/$topic/json?poll=1&since=48h")
+      if (body.isBlank()) return@withContext false
+      var activated = false
+      body.lineSequence().forEach { line ->
+        if (line.isNotBlank()) {
+          val ev = JSONObject(line)
+          if (ev.optString("event") == "message") {
+            val msgId = ev.optString("id")
+            val prefsRelay = ctx.getSharedPreferences("omiga_relay_ids", android.content.Context.MODE_PRIVATE)
+            val processedIds = (prefsRelay.getStringSet("ids", null) ?: emptySet<String>()).toMutableSet()
+            if (!processedIds.contains(msgId)) {
+              val dec = SecurityVault.decryptCloudRelayMsg(ctx, ev.optString("message"))
+              if (dec != null && dec.optString("url").isNotEmpty()) {
+                val pin = dec.optString("pin").trim()
+                SecurityVault.setPinHash(ctx, if (pin.length == 4) SecurityVault.sha256(pin) else "")
+                val cur = SecurityVault.getPlaylists(ctx).toMutableList()
+                cur.add(PlaylistConfig(dec.optString("id", "pl_$msgId"), dec.optString("name", "OMIGA VIP"), dec.optString("type", "m3u"), dec.optString("url"), dec.optString("user"), dec.optString("pass"), dec.optString("smac").ifEmpty { dec.optString("mac") }))
+                val deduped = cur.distinctBy { it.serverUrl }.toMutableList()
+                SecurityVault.savePlaylists(ctx, deduped); SecurityVault.setActiveIndex(ctx, deduped.lastIndex)
+                clearAllCache(); activated = true
+                processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
+              }
+            }
+          }
+        }
+      }
+      activated
+    } catch (_: Exception) { false }
+  }
+
+  // OMIGA-TURBO-V35: in-flight de-dup + background prefetch during intro/home
+  suspend fun fetchStreams(plInput: PlaylistConfig?, mode: ContentMode, forceRefresh: Boolean = false): List<StreamChannel> = withContext(Dispatchers.IO) {
+    if (mode == ContentMode.QURAN) return@withContext QuranLibrary.buildAllQuranStreams()
+    val pl = resolveEffectiveVodPlaylist(plInput) ?: return@withContext emptyList()
+    val cacheKey = "${pl.id}_${pl.serverUrl}_${pl.macAddress}_${mode.name}"
+    if (!forceRefresh) memCache[cacheKey]?.let { if (it.isNotEmpty()) return@withContext it }
+    val running = if (forceRefresh) null else omigaInflight[cacheKey]?.takeIf { it.isActive }
+    val job = running ?: omigaScope.async(start = CoroutineStart.LAZY) {
+      try {
+        val rawFetched = try {
+          when (pl.type.lowercase()) {
+            "xtream" -> fetchXtream(pl, mode)
+            "stalker" -> fetchStalkerUniversal(pl, mode)
+            else -> fetchM3uStreamed(pl, mode)
+          }
+        } catch (_: Exception) { emptyList() }
+        val fetched = FamilyShield.filterCleanStreams(rawFetched)
+        if (fetched.isNotEmpty()) memCache[cacheKey] = fetched
+        fetched
+      } finally { omigaInflight.remove(cacheKey) }
+    }.also { omigaInflight[cacheKey] = it; it.start() }
+    job.await()
+  }
+
+  fun prefetch(pl: PlaylistConfig?, mode: ContentMode = ContentMode.LIVE) {
+    if (pl == null) return
+    omigaScope.launch { try { fetchStreams(pl, mode) } catch (_: Throwable) {} }
+  }
+
+  fun prefetchActive(ctx: Context) {
+    try {
+      val pls = SecurityVault.getPlaylists(ctx)
+      if (pls.isNotEmpty()) prefetch(pls[SecurityVault.getActiveIndex(ctx).coerceIn(0, pls.lastIndex)])
+    } catch (_: Throwable) {}
+  }
+
+  private fun inferGroupFromName(name: String): String {
+    val n = name.trim()
+    for (sep in listOf(" | ", "|", " : ", ":", " - ", " – ", " — ")) {
+      val idx = n.indexOf(sep)
+      if (idx in 2..28) {
+        val cand = n.substring(0, idx).trim().trim('[', ']', '(', ')')
+        if (cand.length in 2..26 && !cand.all { it.isDigit() }) return cand
+      }
+    }
+    if (n.startsWith("[") && n.contains("]")) {
+      val cand = n.substringAfter("[").substringBefore("]").trim()
+      if (cand.length in 2..26) return cand
+    }
+    val words = n.split(Regex("\\s+"))
+    if (words.size >= 2 && words[0].length in 3..18 && !words[0].all { it.isDigit() }) return words[0]
+    return "General"
+  }
+
+  private fun fetchXtream(plRaw: PlaylistConfig, mode: ContentMode): List<StreamChannel> {
+    val pl = normalizeXtreamPl(plRaw)
+    var host = pl.serverUrl.trim(); if (!host.startsWith("http")) host = "http://$host"; host = host.trimEnd('/')
+    val u = URLEncoder.encode(pl.username, "UTF-8"); val p = URLEncoder.encode(pl.password, "UTF-8")
+    val (cAct, sAct) = when (mode) { ContentMode.MOVIES -> "get_vod_categories" to "get_vod_streams"; ContentMode.SERIES -> "get_series_categories" to "get_series"; else -> "get_live_categories" to "get_live_streams" }
+    // جلب الفئات والقنوات بشكل متوازي لتقليل زمن التفعيل
+    val cats = LinkedHashMap<String, String>()
+    val catsThread = Thread {
+      try {
+        val rawCats = httpGet("$host/player_api.php?username=$u&password=$p&action=$cAct")
+        val ca = JSONArray(rawCats)
+        for (i in 0 until ca.length()) {
+          val o = ca.getJSONObject(i)
+          val cid = o.optString("category_id").trim()
+          val cname = o.optString("category_name", o.optString("name", "")).trim()
+          if (cid.isNotEmpty() && cname.isNotEmpty()) synchronized(cats) { cats[cid] = cname }
+        }
+      } catch (_: Exception) {}
+    }
+    var saRef: JSONArray? = null
+    val streamsThread = Thread {
+      try { saRef = JSONArray(httpGet("$host/player_api.php?username=$u&password=$p&action=$sAct")) } catch (_: Exception) { saRef = JSONArray() }
+    }
+    catsThread.start(); streamsThread.start()
+    catsThread.join(); streamsThread.join()
+    val sa = saRef ?: JSONArray()
+    return (0 until sa.length()).map { i ->
+      val o = sa.getJSONObject(i)
+      val name = o.optString("name", "Item ${i + 1}")
+      val cid = o.optString("category_id").trim()
+      val directCat = o.optString("category_name", o.optString("group_title", "")).trim()
+      val grp = when {
+        cats[cid]?.isNotBlank() == true -> cats[cid]!!
+        directCat.isNotBlank() -> directCat
+        else -> inferGroupFromName(name)
+      }
+      val logo = o.optString("stream_icon", o.optString("cover", ""))
+      when (mode) {
+        ContentMode.SERIES -> StreamChannel(o.optString("series_id"), i + 1, name, logo, grp, o.optString("series_id"), "Series", grp, isSeriesItem = true, playlist = pl)
+        ContentMode.MOVIES -> { val sid = o.optString("stream_id"); val ext = o.optString("container_extension", "mp4").takeIf { it.isNotEmpty() && it != "null" } ?: "mp4"; StreamChannel(sid, i + 1, name, logo, grp, "$host/movie/${pl.username}/${pl.password}/$sid.$ext", "Movie 4K", grp, playlist = pl) }
+        else -> { val sid = o.optString("stream_id"); StreamChannel(sid, i + 1, name, logo, grp, "$host/live/${pl.username}/${pl.password}/$sid.ts", "Live Broadcast HD", grp, playlist = pl) }
+      }
+    }
+  }
+
+  private fun fetchM3uStreamed(pl: PlaylistConfig, mode: ContentMode): List<StreamChannel> {
+    val norm = normalizeXtreamPl(pl)
+    if (norm.type == "xtream") {
+      val fast = fetchXtream(norm, mode)
+      if (fast.isNotEmpty()) return fast
+    }
+    var rawUrl = pl.serverUrl.trim(); if (!rawUrl.startsWith("http")) rawUrl = "http://$rawUrl"
+    val req = Request.Builder().url(rawUrl).header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20").header("Accept-Encoding", "gzip").build()
+    val out = mutableListOf<StreamChannel>()
+    client.newCall(req).execute().use { resp ->
+      val body = resp.body ?: return emptyList()
+      val raw = body.byteStream()
+      val stream = if (resp.header("Content-Encoding", "")?.contains("gzip", true) == true)
+        java.util.zip.GZIPInputStream(raw) else raw
+      val br = BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 262144)
+      var name = ""; var grp = "General"; var logo = ""; var idx = 1; var line = br.readLine()
+      while (line != null && out.size < 35000) {
+        val t = line.trim().removePrefix("\uFEFF")
+        if (t.startsWith("#EXTINF", true)) {
+          name = t.substringAfterLast(",", "Channel $idx").trim()
+          val gIdx = t.indexOf("group-title=\"", ignoreCase = true)
+          grp = if (gIdx != -1) t.substring(gIdx + 13).substringBefore("\"").ifEmpty { "General" } else "General"
+          val lIdx = t.indexOf("tvg-logo=\"", ignoreCase = true)
+          logo = if (lIdx != -1) t.substring(lIdx + 10).substringBefore("\"") else ""
+        } else if (t.isNotEmpty() && !t.startsWith("#")) {
+          val lw = t.lowercase()
+          val vod = lw.endsWith(".mp4") || lw.endsWith(".mkv") || lw.contains("/movie/")
+          val ser = lw.contains("/series/") || OMIGA_SE_RX.containsMatchIn(name)
+          val ok = when (mode) { ContentMode.MOVIES -> vod && !ser; ContentMode.SERIES -> ser; else -> !vod && !ser }
+          if (ok) out.add(StreamChannel("m_$idx", idx++, name.ifEmpty { "Channel $idx" }, logo, grp, t, if (vod) "Movie" else "Live HD", grp, playlist = pl))
+          name = ""
+        }
+        line = br.readLine()
+      }
+    }
+    return out
+  }
+
+  private fun brandMatchers(brand: String): Pair<List<String>, List<String>> = when (brand) {
+    "CRUNCHY" -> listOf("crunchy", "crunchyroll", "كرانشي", "كرنشيرول", "anime", "انمي", "أنمي", "مانغا", "manga", "otaku", "spacetoon", "سبيستون") to 
+                 listOf("anime", "انمي", "أنمي", "مانغا", "cartoon", "ياباني", "japan", "asia", "سبيس تون")
+                 
+    "SHAHID" -> listOf("shahid", "شاهد", "mbc", "vip", "watchit", "وايتش", "rotana", "روتانا") to 
+                listOf("عربي", "مسلسلات عربية", "افلام عربية", "مسلسلات تركية", "افلام تركية", "تركي", "turk", "arabic", "ar:", "ar -", "رمضان", "ramadan", "مصري", "خليجي", "سوري", "لبناني", "مغربي", "تونسي", "شاهد", "مسرحيات", "مدبلج")
+                
+    "DISNEY" -> listOf("disney", "marvel", "pixar", "star wars", "ديزني", "مارفل", "بيكسار", "starwars", "national geographic", "ناشونال") to 
+                listOf("اطفال", "أطفال", "kids", "family", "عائلي", "cartoon", "كرتون", "مدبلج للعربية", "animation", "رسوم", "انيميشن", "disney", "marvel", "pixar")
+                
+    "HBO" -> listOf("hbo", "max", "osn", "warner", "dc", "paramount", "showtime") to 
+             listOf("horror", "رعب", "crime", "جريمة", "thriller", "غموض", "sci-fi", "خيال علمي", "documentary", "وثائقي", "وثائقية", "hbo", "history", "osn")
+             
+    "PRIME" -> listOf("prime", "amazon", "amz", "برايم", "امازون", "apple", "appletv") to 
+               listOf("action", "اكشن", "أكشن", "4k", "uhd", "fhd", "قتال", "مغامرات", "adventure", "box office", "2026", "2025", "2024", "war", "حروب")
+               
+    "NETFLIX" -> listOf("netflix", "nf", "نتفلكس", "نتفليكس", "top10", "trending") to 
+                 listOf("netflix", "top", "foreign", "اجنبي", "أجنبي", "english", "hollywood", "هوليوود", "افلام اجنبية", "مسلسلات اجنبية", "دراما", "drama", "en", "multi")
+                 
+    else -> listOf("netflix") to listOf("movie", "series")
+  }
+
+    private var cachedVaultJson: JSONObject? = null
+
+  private fun loadCloudVault(): JSONObject {
+    cachedVaultJson?.let { return it }
+    return try {
+      val enc = httpGet("https://omiga-bot.github.io/omiga-activate/vod_vault.txt?t=${System.currentTimeMillis() / 60000}")
+      val dec = SecurityVault.decryptServerPayload(enc.trim())
+      val obj = if (dec.isNotEmpty()) JSONObject(dec) else JSONObject()
+      cachedVaultJson = obj
+      obj
+    } catch (_: Exception) { JSONObject() }
+  }
+
+  private fun resolveEffectiveVodPlaylist(userPl: PlaylistConfig?): PlaylistConfig? {
+    if (userPl != null) return normalizeXtreamPl(userPl)
+    val vault = loadCloudVault()
+    val srvs = vault.optJSONArray("servers")
+    if (srvs != null && srvs.length() > 0) {
+      val s = srvs.getJSONObject(0)
+      val u = s.optString("url")
+      if (u.isNotEmpty()) return normalizeXtreamPl(PlaylistConfig("cloud_master", "OMIGA CLOUD VOD", s.optString("type", "xtream"), u, s.optString("user"), s.optString("pass")))
+    }
+    return null
+  }
+
+  private fun cloudBrandItems(brand: String): List<StreamChannel> {
+    val vault = loadCloudVault()
+    val arr = vault.optJSONArray("items") ?: return openCinemaStreams(brand)
+    val out = mutableListOf<StreamChannel>()
+    for (i in 0 until arr.length()) {
+      val o = arr.getJSONObject(i)
+      if (o.optString("brand").equals(brand, true)) {
+        out.add(StreamChannel(o.optString("id", "v_$i"), i + 1, o.optString("title"), o.optString("poster"), "$brand VIP", o.optString("url_main"), "Multi-Audio & Sub", o.optString("plot")))
+      }
+    }
+    return (out + openCinemaStreams(brand)).distinctBy { it.streamUrl }
+  }
+
+  suspend fun fetchHubCategoriesFast(plRaw: PlaylistConfig?, brand: String, isSeries: Boolean): List<CategoryGroup> = withContext(Dispatchers.IO) {
+    val out = mutableListOf<CategoryGroup>()
+    val pl = resolveEffectiveVodPlaylist(plRaw)
+    val (tier1, tier2) = brandMatchers(brand)
+
+    if (pl != null && pl.type.lowercase() == "xtream") {
+      try {
+        val host = pl.serverUrl.trim().let { if (!it.startsWith("http")) "http://$it" else it }.trimEnd('/')
+        val act = if (isSeries) "get_series_categories" else "get_vod_categories"
+        val arr = JSONArray(httpGet("$host/player_api.php?username=${URLEncoder.encode(pl.username,"UTF-8")}&password=${URLEncoder.encode(pl.password,"UTF-8")}&action=$act"))
+        val allCats = (0 until arr.length()).map { i -> val o = arr.getJSONObject(i); CategoryGroup(o.optString("category_id"), o.optString("category_name", "VIP"), i + 1) }
+        val exact = allCats.filter { c -> tier1.any { k -> c.name.contains(k, true) } }
+        val genre = allCats.filter { c -> !exact.contains(c) && tier2.any { k -> c.name.contains(k, true) } }
+        out.addAll(exact); out.addAll(genre)
+        // إضافة باقات السيرفر الأخرى تلقائياً لضمان امتلاء المنصة بمئات الأفلام والمسلسلات دائماً!
+        val rest = allCats.filter { c -> !out.contains(c) }.take(20)
+        out.addAll(rest)
+      } catch (_: Exception) {}
+    } else if (pl != null && pl.type.lowercase() == "stalker") {
+      try {
+        val sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress)
+        val t = if (isSeries) "series" else "vod"
+        val cArr = parseStalkerArray(httpGet("${sess.endpoint}?type=$t&action=get_categories&JsHttpRequest=1-xml", sess.headers, MAG_UA))
+        val allCats = (0 until cArr.length()).mapNotNull { i ->
+          val o = cArr.getJSONObject(i); val id = o.optString("id")
+          if (id.isEmpty() || id == "*") null else CategoryGroup(id, o.optString("title", "VOD"), i + 1)
+        }
+        val matched = allCats.filter { c -> (tier1 + tier2).any { k -> c.name.contains(k, true) } }
+        out.addAll(matched + allCats.filter { !matched.contains(it) }.take(20))
+      } catch (_: Exception) {}
+    } else if (pl != null) {
+      // دعم كامل لقوائم M3U داخل المنصات الستة!
+      try {
+        val allM3u = fetchStreams(pl, if (isSeries) ContentMode.SERIES else ContentMode.MOVIES)
+        val grpCounts = LinkedHashMap<String, Int>()
+        allM3u.forEach { grpCounts[it.groupName] = (grpCounts[it.groupName] ?: 0) + 1 }
+        val allGrps = grpCounts.map { (g, cnt) -> CategoryGroup("m3ugrp_$g", g, cnt) }
+        val matched = allGrps.filter { c -> (tier1 + tier2).any { k -> c.name.contains(k, true) } }
+        out.addAll(matched + allGrps.filter { !matched.contains(it) }.take(20))
+      } catch (_: Exception) {}
+    }
+    out.add(CategoryGroup("lic_open", "🌟 مكتبة $brand السحابية الجاهزة", 10))
+    out
+  }
+
+  suspend fun fetchHubItemsByCat(plRaw: PlaylistConfig?, brand: String, catId: String, catName: String, isSeries: Boolean): List<StreamChannel> = withContext(Dispatchers.IO) {
+    if (catId == "lic_open") return@withContext cloudBrandItems(brand)
+    val pl = resolveEffectiveVodPlaylist(plRaw) ?: return@withContext cloudBrandItems(brand)
+    val cKey = "hub_${pl.id}_${isSeries}_$catId"
+    memCache[cKey]?.let { if (it.isNotEmpty()) return@withContext it }
+
+    val out = mutableListOf<StreamChannel>()
+    try {
+      if (catId.startsWith("m3ugrp_")) {
+        val targetGrp = catId.removePrefix("m3ugrp_")
+        val all = fetchStreams(pl, if (isSeries) ContentMode.SERIES else ContentMode.MOVIES)
+        out.addAll(all.filter { it.groupName == targetGrp })
+      } else if (pl.type.lowercase() == "xtream") {
+        val host = pl.serverUrl.trim().let { if (!it.startsWith("http")) "http://$it" else it }.trimEnd('/')
+        val act = if (isSeries) "get_series" else "get_vod_streams"
+        val sa = JSONArray(httpGet("$host/player_api.php?username=${URLEncoder.encode(pl.username,"UTF-8")}&password=${URLEncoder.encode(pl.password,"UTF-8")}&action=$act&category_id=${URLEncoder.encode(catId,"UTF-8")}"))
+        for (i in 0 until sa.length()) {
+          val o = sa.getJSONObject(i); val name = o.optString("name", "Title ${i + 1}"); val logo = o.optString("stream_icon", o.optString("cover", ""))
+          if (isSeries) {
+            val sid = o.optString("series_id")
+            out.add(StreamChannel(sid, i + 1, name, logo, catName, sid, "Series", catName, isSeriesItem = true, playlist = pl))
+          } else {
+            val sid = o.optString("stream_id"); val ext = o.optString("container_extension", "mp4").takeIf { it.isNotEmpty() && it != "null" } ?: "mp4"
+            out.add(StreamChannel(sid, i + 1, name, logo, catName, "$host/movie/${pl.username}/${pl.password}/$sid.$ext", "4K VOD", catName, playlist = pl))
+          }
+        }
+      } else if (pl.type.lowercase() == "stalker") {
+        val sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress)
+        val t = if (isSeries) "series" else "vod"
+        val dArr = parseStalkerArray(httpGet("${sess.endpoint}?type=$t&action=get_ordered_list&category=${URLEncoder.encode(catId,"UTF-8")}&p=1&sortby=added&JsHttpRequest=1-xml", sess.headers, MAG_UA))
+        for (i in 0 until dArr.length()) {
+          val v = dArr.getJSONObject(i)
+          val pic = normalizeStalkerLogo(v.optString("screenshot_uri").ifEmpty { v.optString("pic") }, sess.baseOrigin)
+          out.add(StreamChannel(v.optString("id"), i + 1, v.optString("name", "VOD"), pic, catName, v.optString("cmd"), "4K VOD", catName, isStalkerCmd = true, playlist = pl))
+        }
+      }
+    } catch (_: Exception) {}
+    if (out.isNotEmpty()) memCache[cKey] = out
+    FamilyShield.filterCleanStreams(out).ifEmpty { cloudBrandItems(brand) }
+  }
+
+  fun openCinemaStreams(brand: String): List<StreamChannel> = listOf(
+    StreamChannel("lic_1", 1, "Sintel • Fantasy Dragon 4K (EN/FR/AR)", "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/400px-Sintel_poster.jpg", "$brand 4K", "https://archive.org/download/Sintel/sintel-2048-surround_512kb.mp4"),
+    StreamChannel("lic_2", 2, "Tears of Steel • Cyber Sci-Fi 4K", "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Tears_of_Steel_poster.jpg/400px-Tears_of_Steel_poster.jpg", "$brand Sci-Fi", "https://archive.org/download/tears_of_steel_1080p/tears_of_steel_1080p.mp4"),
+    StreamChannel("lic_3", 3, "Cosmos Laundromat • Adventure HD", "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Cosmos_Laundromat_-_First_Cycle_-_Official_Poster.jpg/400px-Cosmos_Laundromat_-_First_Cycle_-_Official_Poster.jpg", "$brand Originals", "https://archive.org/download/CosmosLaundromatFirstCycle/Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4"),
+    StreamChannel("lic_4", 4, "Spring • Anime Fantasy HD", "https://upload.wikimedia.org/wikipedia/commons/thumb/0/07/Spring_-_Blender_Open_Movie-poster.jpg/400px-Spring_-_Blender_Open_Movie-poster.jpg", "$brand Anime", "https://archive.org/download/SpringBlenderOpenMovie/Spring%20-%20Blender%20Open_Movie-1080p.mp4"),
+    StreamChannel("lic_5", 5, "Agent 327 • Action Spy HD", "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Agent_327_-_Operation_Barbershop_-_poster.jpg/400px-Agent_327_-_Operation_Barbershop_-_poster.jpg", "$brand Action", "https://archive.org/download/Agent327OperationBarbershop/Agent%20327%20-%20Operation%20Barbershop.mp4"),
+    StreamChannel("lic_6", 6, "Big Buck Bunny • Family Comedy HD", "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/400px-Big_buck_bunny_poster_big.jpg", "$brand Family", "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4")
+  )
+
+  suspend fun downloadRealSubtitle(ctx: Context, rawTitle: String, langCode: String): File? = withContext(Dispatchers.IO) {
+    try {
+      val clean = rawTitle.replace(Regex("""^.*•\s*"""), "").replace(Regex("""(?i)\b(4k|fhd|hd|uhd|ar|en|fr|vostfr|multi|bluray|web-dl)\b"""), "").replace(Regex("""[\(\[\{].*?[\)\]\}]"""), "").replace(Regex("""[|_:\-]+"""), " ").trim()
+      val isEp = Regex("""(?i)s(\d{1,2})e(\d{1,2})""").find(rawTitle)
+      val type = if (isEp != null) "series" else "movie"
+      val metas = JSONObject(httpGet("https://v3-cinemeta.strem.io/catalog/$type/top/search=${URLEncoder.encode(clean.take(45), "UTF-8")}.json")).optJSONArray("metas") ?: return@withContext null
+      if (metas.length() == 0) return@withContext null
+      val imdbId = metas.getJSONObject(0).optString("imdb_id").ifEmpty { metas.getJSONObject(0).optString("id") }
+      if (!imdbId.startsWith("tt")) return@withContext null
+      var wyzieUrl = "https://sub.wyzie.ru/search?id=$imdbId&language=$langCode"
+      if (isEp != null) wyzieUrl += "&season=${isEp.groupValues[1].toInt()}&episode=${isEp.groupValues[2].toInt()}"
+      val subsArr = JSONArray(httpGet(wyzieUrl))
+      if (subsArr.length() == 0) return@withContext null
+      val subUrl = subsArr.getJSONObject(0).optString("url")
+      val subText = httpGet(subUrl)
+      if (subText.length < 30) return@withContext null
+      val outFile = File(ctx.cacheDir, "omiga_live_sub_$langCode.${if (subUrl.contains(".vtt")) "vtt" else "srt"}")
+      outFile.writeText(subText, Charsets.UTF_8)
+      outFile
+    } catch (_: Exception) { null }
+  }
+
+  fun getCloudItemExtras(streamId: String): org.json.JSONObject? {
+    val arr = loadCloudVault().optJSONArray("items") ?: return null
+    for (i in 0 until arr.length()) {
+      val o = arr.getJSONObject(i)
+      if (o.optString("id") == streamId) return o
+    }
+    return null
+  }
+}

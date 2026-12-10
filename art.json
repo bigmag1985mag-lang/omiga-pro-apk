@@ -1,0 +1,25 @@
+{
+  "total_count": 1,
+  "artifacts": [
+    {
+      "id": 15943448896,
+      "node_id": "MDg6QXJ0aWZhY3QxNTk0MzQ0ODg5Ng==",
+      "name": "OMIGA_PRO_PLAYER_APK",
+      "size_in_bytes": 36312515,
+      "url": "https://api.github.com/repos/OMIGA-bot/omiga-pro-apk/actions/artifacts/15943448896",
+      "archive_download_url": "https://api.github.com/repos/OMIGA-bot/omiga-pro-apk/actions/artifacts/15943448896/zip",
+      "expired": false,
+      "digest": "sha256:9dd42b067366026b2150c3b7029227d412c7e46299e174a7a9bfabe8bc979003",
+      "created_at": "2026-12-05T17:10:04Z",
+      "updated_at": "2026-12-05T17:10:04Z",
+      "expires_at": "2027-03-05T17:07:55Z",
+      "workflow_run": {
+        "id": 47546017610,
+        "repository_id": 1476529765,
+        "head_repository_id": 1476529765,
+        "head_branch": "main",
+        "head_sha": "2daac4553a76b0ce951867d759e0c9abd0c4dc8b"
+      }
+    }
+  ]
+}

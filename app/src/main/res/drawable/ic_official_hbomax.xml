@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" android:height="120dp" android:viewportWidth="120" android:viewportHeight="120">
+  <path android:fillColor="#040926" android:pathData="M60,0 A60,60 0 1,1 59.9,0 Z"/>
+  <path android:fillColor="#1E3AF2" android:pathData="M60,6 A54,54 0 1,1 59.9,6 Z"/>
+  <path android:fillColor="#081245" android:pathData="M60,12 A48,48 0 1,1 59.9,12 Z"/>
+  <!-- كلمة max الرسمية مع النقطة بداخل حرف a -->
+  <path android:fillColor="#FFFFFF" android:pathData="M18,47 h8 v4 a8,8 0 0,1 13,0 a8,8 0 0,1 14,5 v17 h-8 v-15 a4,4 0 0,0 -7,0 v15 h-8 v-15 a4,4 0 0,0 -7,0 v15 h-5 z"/>
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="6.5" android:pathData="M69,60 a10,10 0 1,0 0.1,0 z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M78,47 h6.5 v26 h-6.5 z"/>
+  <path android:fillColor="#00E5FF" android:pathData="M69,57.5 a2.8,2.8 0 1,0 0.1,0 z"/>
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="6.5" android:strokeLineCap="round" android:pathData="M90,49 L104,71 M104,49 L90,71"/>
+</vector>

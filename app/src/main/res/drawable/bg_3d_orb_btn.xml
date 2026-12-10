@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:state_focused="true">
+    <layer-list>
+      <item android:top="7dp"><shape android:shape="oval"><gradient android:angle="270" android:startColor="#CCFF8800" android:endColor="#AA4A2C00"/></shape></item>
+      <item android:bottom="6dp">
+        <shape android:shape="oval">
+          <gradient android:type="radial" android:gradientRadius="65dp" android:centerX="0.38" android:centerY="0.28" android:startColor="#3D70BF" android:centerColor="#162E5C" android:endColor="#071126"/>
+          <stroke android:width="2.5dp" android:color="@color/gold_shine"/>
+        </shape>
+      </item>
+      <item android:left="18dp" android:right="18dp" android:top="7dp" android:bottom="64dp">
+        <shape android:shape="oval"><gradient android:angle="270" android:startColor="#60FFFFFF" android:endColor="#00FFFFFF"/></shape>
+      </item>
+    </layer-list>
+  </item>
+  <item>
+    <layer-list>
+      <item android:top="7dp"><shape android:shape="oval"><solid android:color="#BD02050C"/></shape></item>
+      <item android:bottom="6dp">
+        <shape android:shape="oval">
+          <gradient android:type="radial" android:gradientRadius="62dp" android:centerX="0.38" android:centerY="0.28" android:startColor="#294D87" android:centerColor="#112347" android:endColor="#060D1E"/>
+          <stroke android:width="1.2dp" android:color="#66FFB800"/>
+        </shape>
+      </item>
+      <item android:left="20dp" android:right="20dp" android:top="8dp" android:bottom="65dp">
+        <shape android:shape="oval"><gradient android:angle="270" android:startColor="#3BFFFFFF" android:endColor="#00FFFFFF"/></shape>
+      </item>
+    </layer-list>
+  </item>
+</selector>

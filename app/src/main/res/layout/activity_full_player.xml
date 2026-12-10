@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent"
+ android:layout_height="match_parent" android:background="#000000" android:keepScreenOn="true">
+  <androidx.media3.ui.PlayerView android:id="@+id/fullPlayerView" android:layout_width="match_parent" android:layout_height="match_parent" app:use_controller="false" app:resize_mode="fill" android:keepScreenOn="true"/>
+  <LinearLayout android:id="@+id/quranVisualBox" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_app_royal" android:orientation="horizontal" android:gravity="center" android:padding="14dp" android:visibility="gone">
+    <FrameLayout android:id="@+id/mushafPageFrame" android:layout_width="375dp" android:layout_height="match_parent" android:background="@drawable/bg_mushaf_real_paper" android:padding="17dp" android:layout_marginEnd="14dp"><ImageView android:id="@+id/ivMushafPage" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY"/></FrameLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/bg_mushaf_real_paper" android:padding="20dp">
+      <TextView android:id="@+id/tvQuranSurahHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="سورة الفاتحة" android:textColor="#073B2C" android:textSize="23sp" android:textStyle="bold"/>
+      <TextView android:id="@+id/tvQuranReciterSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="مصحف التجويد الملون" android:textColor="#8C6214" android:textSize="12.5sp" android:textStyle="bold" android:layout_marginTop="2dp"/>
+      <TextView android:id="@+id/tvMushafPageBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📖 أحمر: مد | أخضر: غنة | أزرق: قلقلة" android:textColor="#FFFFFF" android:background="#073B2C" android:paddingHorizontal="10dp" android:paddingVertical="3dp" android:textSize="10sp" android:layout_marginVertical="8dp"/>
+      <TextView android:id="@+id/tvQuranAyahLive" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:padding="14dp" android:gravity="center" android:text="بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ" android:textColor="#111111" android:textSize="24sp" android:lineSpacingExtra="10dp"/>
+    </LinearLayout>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/leftChannelDrawer" android:layout_width="500dp" android:layout_height="match_parent" android:layout_gravity="start" android:orientation="horizontal" android:background="@android:color/transparent" android:clipToPadding="false" android:clipChildren="false" android:padding="10dp" android:visibility="gone">
+    <LinearLayout android:layout_width="195dp" android:layout_height="match_parent" android:orientation="vertical" android:background="@android:color/transparent" android:padding="8dp" android:layout_marginEnd="8dp"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="📂 الباقات" android:textColor="@color/gold_shine" android:textSize="13sp" android:textStyle="bold" android:paddingBottom="6dp"/><androidx.recyclerview.widget.RecyclerView android:id="@+id/rvLeftQuickGroups" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:nextFocusRight="@+id/rvLeftQuickChannels"/></LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:background="@android:color/transparent" android:padding="8dp"><TextView android:id="@+id/tvDrawerGroupTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="📺 القنوات" android:textColor="@color/neo_cyan" android:textSize="13sp" android:textStyle="bold" android:singleLine="true" android:paddingBottom="6dp"/><androidx.recyclerview.widget.RecyclerView android:id="@+id/rvLeftQuickChannels" android:clipToPadding="false" android:clipChildren="false" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:nextFocusLeft="@+id/rvLeftQuickGroups"/></LinearLayout>
+  </LinearLayout>
+  <RelativeLayout android:id="@+id/hudOverlay" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="54dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="#88000000" android:paddingHorizontal="20dp">
+      <Button android:id="@+id/btnTopBack" android:layout_width="76dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="← عودة" android:textAllCaps="false" android:textColor="@color/white" android:textStyle="bold" android:textSize="13sp" android:stateListAnimator="@animator/scale_on_focus"/>
+      <TextView android:id="@+id/tvHudChannelName" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Title" android:textColor="@color/white" android:textSize="16sp" android:textStyle="bold" android:singleLine="true"/>
+      <TextView android:id="@+id/tvEngineBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4K UHD" android:textColor="#04060C" android:background="@drawable/bg_badge_8k" android:paddingHorizontal="7dp" android:paddingVertical="2dp" android:textSize="10sp" android:textStyle="bold" android:layout_marginEnd="10dp"/>
+      <TextView android:id="@+id/tvHudClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="20:35" android:textColor="@color/gold_shine" android:textStyle="bold" android:textSize="13sp"/>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/liveOsdBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:orientation="vertical"
+        android:background="@drawable/bg_drawer_glass_lux"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="14dp"
+        android:padding="12dp"
+        android:clipChildren="false">
+
+        <!-- الصف الأول: شعار القناة + رقم القناة واسمها + الباقة + شارة الجودة + الساعة -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <ImageView
+                android:id="@+id/ivHudChannelLogo"
+                android:layout_width="46dp"
+                android:layout_height="36dp"
+                android:scaleType="fitCenter"
+                android:layout_marginEnd="10dp"
+                android:src="@drawable/custom_logo" />
+
+            <TextView
+                android:id="@+id/tvHudChNumber"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1"
+                android:textColor="#8EEBFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="8dp" />
+
+            <TextView
+                android:id="@+id/tvHudChannelName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Channel Name"
+                android:textColor="@color/white"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:singleLine="true" />
+
+            <TextView
+                android:id="@+id/tvHudGroup"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="LIVE 4K"
+                android:textColor="@color/gold_shine"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="10dp" />
+
+            <TextView
+                android:id="@+id/tvEngineBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="4K UHD"
+                android:textColor="#04060C"
+                android:background="@drawable/bg_badge_8k"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="2dp"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="10dp" />
+
+            <TextView
+                android:id="@+id/tvHudClock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="20:35"
+                android:textColor="@color/gold_shine"
+                android:textStyle="bold"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <!-- الصف الثاني: بيانات البرنامج الآن وشريط الـ EPG التفاعلي والبرنامج القادم -->
+        <LinearLayout
+            android:id="@+id/boxHudEpgInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginTop="6dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/tvHudEpgNow"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="البرنامج المباشر الآن"
+                    android:textColor="#FFE885"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:singleLine="true" />
+
+                <TextView
+                    android:id="@+id/tvHudEpgNext"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="التالي: بث إخباري"
+                    android:textColor="#9EB0C6"
+                    android:textSize="11sp"
+                    android:layout_marginStart="12dp"
+                    android:singleLine="true" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/pbHudEpgTimeline"
+                android:layout_width="match_parent"
+                android:layout_height="3.5dp"
+                android:indeterminate="false"
+                android:progressDrawable="@drawable/bg_epg_progress"
+                android:progress="45"
+                android:layout_marginTop="5dp" />
+        </LinearLayout>
+
+        <!-- الصف الثالث: أزرار التحكم المتوافقة مع أجهزة التلفاز والريموت -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="8dp">
+
+            <Button
+                android:id="@+id/btnLivePrevCh"
+                android:layout_width="105dp"
+                android:layout_height="32dp"
+                android:padding="0dp"
+                android:background="@drawable/bg_gold_focus"
+                android:text="⏮ السابقة"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="11.5sp"
+                android:layout_marginEnd="8dp"
+                android:stateListAnimator="@animator/scale_on_focus" />
+
+            <Button
+                android:id="@+id/btnLiveNextCh"
+                android:layout_width="105dp"
+                android:layout_height="32dp"
+                android:padding="0dp"
+                android:background="@drawable/bg_gold_focus"
+                android:text="⏭ التالية"
+                android:textAllCaps="false"
+                android:textColor="@color/gold_shine"
+                android:textStyle="bold"
+                android:textSize="11.5sp"
+                android:layout_marginEnd="8dp"
+                android:stateListAnimator="@animator/scale_on_focus" />
+
+            <Button
+                android:id="@+id/btnLiveAspect"
+                android:layout_width="95dp"
+                android:layout_height="32dp"
+                android:padding="0dp"
+                android:background="@drawable/bg_gold_focus"
+                android:text="⛶ الشاشة"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="11.5sp"
+                android:layout_marginEnd="8dp"
+                android:stateListAnimator="@animator/scale_on_focus" />
+
+            <Button
+                android:id="@+id/btnLiveFavToggle"
+                android:layout_width="88dp"
+                android:layout_height="32dp"
+                android:padding="0dp"
+                android:background="@drawable/bg_gold_focus"
+                android:text="⭐ المفضلة"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="11sp"
+                android:layout_marginEnd="8dp"
+                android:stateListAnimator="@animator/scale_on_focus" />
+
+            <Button
+                android:id="@+id/btnHudEngine"
+                android:layout_width="74dp"
+                android:layout_height="32dp"
+                android:padding="0dp"
+                android:background="@drawable/bg_gold_focus"
+                android:text="HLS/TS"
+                android:textAllCaps="false"
+                android:textColor="@color/neo_cyan"
+                android:textSize="10.5sp"
+                android:layout_marginEnd="8dp"
+                android:stateListAnimator="@animator/scale_on_focus" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/btnHudGuide"
+                android:layout_width="78dp"
+                android:layout_height="32dp"
+                android:padding="0dp"
+                android:background="@drawable/bg_gold_focus"
+                android:text="🔙 عودة"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="11.5sp"
+                android:stateListAnimator="@animator/scale_on_focus" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/netflixOsdBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_alignParentBottom="true" android:orientation="vertical" android:background="#B3000000" android:paddingHorizontal="24dp" android:paddingTop="10dp" android:paddingBottom="14dp" android:visibility="gone">
+      <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp">
+        <TextView android:id="@+id/tvCurPos" android:layout_width="54dp" android:layout_height="wrap_content" android:text="00:00" android:textColor="@color/white" android:textSize="11.5sp"/>
+        <SeekBar android:id="@+id/sbVodSeek" android:layout_width="0dp" android:layout_height="22dp" android:layout_weight="1" android:max="1000" android:progressTint="#E50914" android:secondaryProgressTint="#66FFFFFF" android:thumbTint="#E50914" android:focusable="true"/>
+        <TextView android:id="@+id/tvTotalDur" android:layout_width="58dp" android:layout_height="wrap_content" android:gravity="end" android:text="00:00" android:textColor="@color/white" android:textSize="11.5sp"/>
+      </LinearLayout>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <Button android:id="@+id/btnHudPlayPause" android:layout_width="64dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="⏸" android:textColor="@color/white" android:textSize="16sp" android:layout_marginEnd="8dp" android:stateListAnimator="@animator/scale_on_focus"/>
+        <Button android:id="@+id/btnHudRew" android:layout_width="78dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="↺ 10s" android:textAllCaps="false" android:textColor="@color/white" android:textStyle="bold" android:textSize="12sp" android:layout_marginEnd="8dp" android:stateListAnimator="@animator/scale_on_focus"/>
+        <Button android:id="@+id/btnHudFwd" android:layout_width="78dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="10s ↻" android:textAllCaps="false" android:textColor="@color/white" android:textStyle="bold" android:textSize="12sp" android:stateListAnimator="@animator/scale_on_focus"/>
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+        <Button android:id="@+id/btnHudAudio" android:layout_width="96dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="🔊 الصوت" android:textAllCaps="false" android:textColor="@color/white" android:textSize="12sp" android:layout_marginEnd="8dp" android:stateListAnimator="@animator/scale_on_focus"/>
+        <Button android:id="@+id/btnHudSubs" android:layout_width="102dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="💬 الترجمة" android:textAllCaps="false" android:textColor="@color/white" android:textSize="12sp" android:layout_marginEnd="8dp" android:stateListAnimator="@animator/scale_on_focus"/>
+        <Button android:id="@+id/btnHudNextEp" android:layout_width="115dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="⏭ الحلقة التالية" android:textAllCaps="false" android:textColor="@color/white" android:textStyle="bold" android:textSize="12sp" android:layout_marginEnd="8dp" android:stateListAnimator="@animator/scale_on_focus"/>
+        <Button android:id="@+id/btnHudAspect" android:layout_width="105dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_frameless_focus" android:text="⛶ الشاشة" android:textAllCaps="false" android:textColor="@color/white" android:textSize="12sp" android:stateListAnimator="@animator/scale_on_focus"/>
+      </LinearLayout>
+    </LinearLayout>
+  </RelativeLayout>
+</FrameLayout>

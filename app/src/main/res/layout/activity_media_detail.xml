@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+ android:layout_height="match_parent" android:background="@drawable/bg_app_royal" android:keepScreenOn="true">
+  <ImageView android:id="@+id/ivDetailBackdrop" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:alpha="0.42"/>
+  <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="#15040812"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="24dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+      <TextView android:id="@+id/tvDetailTitle" android:layout_width="520dp" android:layout_height="wrap_content" android:text="SERIES NAME" android:textColor="@color/white" android:textSize="28sp" android:textStyle="bold" android:maxLines="2"/>
+      <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
+        <TextView android:id="@+id/tvDetailTag" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Season 1" android:textColor="@color/white" android:background="@drawable/bg_gold_card" android:paddingHorizontal="10dp" android:paddingVertical="3dp" android:textSize="11sp" android:layout_marginEnd="10dp"/>
+        <TextView android:id="@+id/tvDetailGenre" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Action / Drama" android:textColor="@color/silver" android:textSize="12sp" android:layout_marginEnd="12dp"/>
+        <TextView android:id="@+id/tvDetailRating" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="★ 8.5" android:textColor="@color/neo_cyan" android:textStyle="bold" android:textSize="13sp"/>
+      </LinearLayout>
+      <TextView android:id="@+id/tvDetailPlot" android:layout_width="520dp" android:layout_height="wrap_content" android:text="Loading description..." android:textColor="@color/silver" android:textSize="12.5sp" android:maxLines="3" android:layout_marginTop="10dp"/>
+      <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp">
+        <Button android:id="@+id/btnDetailPlayMain" android:layout_width="145dp" android:layout_height="38dp" android:text="▶ مشاهدة الآن" android:textAllCaps="false" android:textColor="@color/gold_shine" android:textStyle="bold" android:background="@drawable/bg_gold_focus" android:layout_marginEnd="10dp" android:stateListAnimator="@animator/scale_on_focus"/>
+        <Button android:id="@+id/btnDetailBack" android:layout_width="95dp" android:layout_height="38dp" android:text="🔙 رجوع" android:textAllCaps="false" android:textColor="@color/white" android:background="@drawable/bg_gold_focus" android:stateListAnimator="@animator/scale_on_focus"/>
+      </LinearLayout>
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvSeasons" android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginBottom="8dp"/>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvEpisodes" android:layout_width="match_parent" android:layout_height="132dp"/>
+  </LinearLayout>
+</FrameLayout>

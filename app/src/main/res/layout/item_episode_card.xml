@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="185dp" android:layout_height="128dp" android:orientation="vertical" android:padding="6dp" android:layout_marginEnd="10dp" android:background="@drawable/bg_gold_focus" android:focusable="true" android:clickable="true">
+  <ImageView android:id="@+id/ivEpThumb" android:layout_width="match_parent" android:layout_height="74dp" android:scaleType="centerCrop"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp">
+    <TextView android:id="@+id/tvEpNum" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="01" android:textColor="@color/neo_cyan" android:textSize="20sp" android:textStyle="bold" android:layout_marginEnd="8dp"/>
+    <TextView android:id="@+id/tvEpTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Episode" android:textColor="@color/white" android:textSize="11sp" android:maxLines="2"/>
+  </LinearLayout>
+</LinearLayout>
