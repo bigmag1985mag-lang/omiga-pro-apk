@@ -29,7 +29,7 @@
         android:layout_width="145dp"
         android:layout_height="145dp"
         android:src="@drawable/custom_logo"
-        android:scaleType="fitCenter" />
+        android:scaleType="fitCenter" android:background="@drawable/bg_logo_glow" android:padding="16dp"/>
 
     <LinearLayout
         android:layout_width="wrap_content"
