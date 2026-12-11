@@ -614,6 +614,10 @@ class ActivationActivity : AppCompatActivity() {
 
     fun setTab(type: String) {
       selectedType = type
+      findViewById<Button>(R.id.tabActQr).isSelected = (type == "qr")
+      findViewById<Button>(R.id.tabActXtream).isSelected = (type == "xtream")
+      findViewById<Button>(R.id.tabActM3u).isSelected = (type == "m3u")
+      findViewById<Button>(R.id.tabActStalker).isSelected = (type == "stalker")
       if (type == "qr") { formBox.visibility = View.GONE; qrBox.visibility = View.VISIBLE; startCloudAutoPoll(); return }
       pollJob?.cancel()
       formBox.visibility = View.VISIBLE; qrBox.visibility = View.GONE
@@ -665,7 +669,7 @@ class ActivationActivity : AppCompatActivity() {
           startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java)); finish()
           break
         }
-        delay(4000L)
+        delay(1500L)
       }
     }
   }
