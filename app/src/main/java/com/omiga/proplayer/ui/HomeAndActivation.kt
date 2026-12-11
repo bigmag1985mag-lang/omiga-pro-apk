@@ -30,7 +30,6 @@ import java.util.*
 class SplashIntroActivity : AppCompatActivity() {
   private var splashPlayer: ExoPlayer? = null
   private var navigated = false
-  private var endCardScheduled = false
   private val watchdog = Handler(Looper.getMainLooper())
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,12 +50,6 @@ class SplashIntroActivity : AppCompatActivity() {
         exo.setMediaItem(MediaItem.fromUri(uri))
         exo.addListener(object : Player.Listener {
           override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_READY && !endCardScheduled) {
-              endCardScheduled = true
-              val dur = exo.duration
-              val at = if (dur > 0) (dur - 2000L).coerceAtLeast(0L) else 8000L
-              watchdog.postDelayed({ showEndCard() }, at)
-            }
             if (state == Player.STATE_ENDED) proceedToHome()
           }
           override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -71,19 +64,6 @@ class SplashIntroActivity : AppCompatActivity() {
       pv.visibility = View.GONE
       showFallbackAndProceed(fallback)
     }
-  }
-
-  private fun showEndCard() {
-    if (navigated || isFinishing) return
-    try {
-      val card = findViewById<android.view.View>(R.id.splashEndCard) ?: return
-      card.visibility = View.VISIBLE
-      card.alpha = 0f
-      card.animate().alpha(1f).setDuration(650).start()
-      val logo = findViewById<android.view.View>(R.id.ivEndLogo)
-      logo?.scaleX = 0.86f; logo?.scaleY = 0.86f
-      logo?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(650)?.start()
-    } catch (_: Throwable) {}
   }
 
   private fun showFallbackAndProceed(fallback: LinearLayout) {
@@ -554,44 +534,18 @@ class PlatformHubActivity : AppCompatActivity() {
 }
 
 class ActivationActivity : AppCompatActivity() {
-    @Volatile private var __omigaPollStop = false
-    private var __omigaPollThread: Thread? = null
-    private fun __omigaStartFastPoll() {
-        __omigaPollStop = false
-        if (__omigaPollThread != null && __omigaPollThread!!.isAlive) return
-        __omigaPollThread = Thread {
-            while (!__omigaPollStop) {
-                try {
-                    val ok = kotlinx.coroutines.runBlocking {
-                        IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)
-                    }
-                    if (ok) {
-                        runOnUiThread {
-                            try {
-                                startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java))
-                                finish()
-                            } catch (_: Exception) {}
-                        }
-                        return@Thread
-                    }
-                } catch (_: Exception) {}
-                try { Thread.sleep(1200L) } catch (_: InterruptedException) { return@Thread }
-            }
-        }.apply { isDaemon = true; start() }
-    }
-    override fun onResume() {
-        super.onResume()
-        __omigaStartFastPoll()
-    }
-    override fun onPause() {
-        __omigaPollStop = true
-        __omigaPollThread?.interrupt()
-        __omigaPollThread = null
-        super.onPause()
-    }
-
   private var selectedType = "qr"
   private var pollJob: Job? = null
+
+  override fun onResume() {
+    super.onResume()
+    if (selectedType == "qr") startCloudAutoPoll()
+  }
+
+  override fun onPause() {
+    pollJob?.cancel()
+    super.onPause()
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState); SoundHelper.init(this)
@@ -638,8 +592,16 @@ class ActivationActivity : AppCompatActivity() {
       findViewById<Button>(R.id.tabActXtream).isSelected = (type == "xtream")
       findViewById<Button>(R.id.tabActM3u).isSelected = (type == "m3u")
       findViewById<Button>(R.id.tabActStalker).isSelected = (type == "stalker")
-      if (type == "qr") { formBox.visibility = View.GONE; qrBox.visibility = View.VISIBLE; startCloudAutoPoll(); return }
+      val verifyButton = findViewById<Button>(R.id.btnCheckActivation)
+      if (type == "qr") {
+        verifyButton.visibility = View.VISIBLE
+        formBox.visibility = View.GONE
+        qrBox.visibility = View.VISIBLE
+        startCloudAutoPoll()
+        return
+      }
       pollJob?.cancel()
+      verifyButton.visibility = View.GONE
       formBox.visibility = View.VISIBLE; qrBox.visibility = View.GONE
       etUser.visibility = if (type == "xtream") View.VISIBLE else View.GONE
       etPass.visibility = if (type == "xtream") View.VISIBLE else View.GONE
@@ -659,6 +621,7 @@ class ActivationActivity : AppCompatActivity() {
       lifecycleScope.launch {
         if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
           Toast.makeText(this@ActivationActivity, "✅ تم استلام التفعيل السحابي بنجاح!", Toast.LENGTH_LONG).show()
+          IptvRepository.prefetchActive(this@ActivationActivity)
           startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java)); finish()
         } else Toast.makeText(this@ActivationActivity, "بانتظار إرسال الباقة من الموقع...", Toast.LENGTH_SHORT).show()
       }
@@ -674,6 +637,7 @@ class ActivationActivity : AppCompatActivity() {
       SecurityVault.savePlaylists(this, list); SecurityVault.setActiveIndex(this, list.lastIndex)
       IptvRepository.clearAllCache()
       Toast.makeText(this, "✅ تم التفعيل بنجاح!", Toast.LENGTH_SHORT).show()
+      IptvRepository.prefetchActive(this)
       startActivity(Intent(this, MainTiviActivity::class.java)); finish()
     }
 
@@ -686,10 +650,11 @@ class ActivationActivity : AppCompatActivity() {
       while (isActive) {
         if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
           Toast.makeText(this@ActivationActivity, "✅ تم تفعيل الجهاز عن بعد بنجاح!", Toast.LENGTH_LONG).show()
+          IptvRepository.prefetchActive(this@ActivationActivity)
           startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java)); finish()
           break
         }
-        delay(1500L)
+        delay(900L)
       }
     }
   }
