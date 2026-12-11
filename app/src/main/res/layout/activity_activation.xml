@@ -2,26 +2,21 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:background="@drawable/bg_activation_root"
-    android:padding="8dp">
+    android:padding="10dp">
 
     <LinearLayout
-        android:layout_width="140dp"
-        android:layout_height="match_parent"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:background="@drawable/bg_activation_card"
-        android:padding="8dp"
-        android:layout_marginEnd="8dp">
-
+        android:gravity="center"
+        android:layout_marginBottom="10dp">
         <FrameLayout
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:layout_gravity="center_horizontal"
-            android:background="@drawable/bg_logo_glow"
-            android:padding="5dp"
-            android:layout_marginTop="2dp"
-            android:layout_marginBottom="4dp">
+            android:layout_width="100dp"
+            android:layout_height="100dp"
+            android:background="@drawable/bg_logo_glow_strong"
+            android:padding="10dp">
             <ImageView
                 android:id="@+id/ivActLogo"
                 android:layout_width="match_parent"
@@ -30,94 +25,100 @@
                 android:scaleType="fitCenter"
                 android:contentDescription="OMIGA"/>
         </FrameLayout>
-
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="OMIGA PRO"
             android:textColor="@color/act_label"
-            android:textSize="11sp"
+            android:textSize="22sp"
             android:textStyle="bold"
             android:fontFamily="serif"
-            android:gravity="center"/>
-
+            android:letterSpacing="0.08"
+            android:layout_marginTop="6dp"/>
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="PORTAIL"
+            android:text="PORTAIL D'ACTIVATION"
             android:textColor="@color/act_subtitle"
-            android:textSize="8sp"
-            android:gravity="center"
-            android:letterSpacing="0.2"
-            android:layout_marginBottom="8dp"/>
-
-        <Button android:id="@+id/tabActQr" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_activation_tab" android:text="QR" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:layout_marginBottom="5dp" android:stateListAnimator="@animator/scale_on_focus"/>
-        <Button android:id="@+id/tabActXtream" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_activation_tab" android:text="Xtream" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:layout_marginBottom="5dp" android:stateListAnimator="@animator/scale_on_focus"/>
-        <Button android:id="@+id/tabActM3u" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_activation_tab" android:text="M3U" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:layout_marginBottom="5dp" android:stateListAnimator="@animator/scale_on_focus"/>
-        <Button android:id="@+id/tabActStalker" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/bg_activation_tab" android:text="Stalker" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:stateListAnimator="@animator/scale_on_focus"/>
+            android:textSize="10sp"
+            android:letterSpacing="0.3"
+            android:layout_marginTop="2dp"/>
     </LinearLayout>
 
-    <FrameLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
 
-        <ScrollView
-            android:id="@+id/qrActBox"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="130dp"
             android:layout_height="match_parent"
+            android:orientation="vertical"
             android:background="@drawable/bg_activation_card"
-            android:padding="12dp"
-            android:scrollbars="none">
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:gravity="center">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ACTIVATION QR" android:textColor="@color/act_label" android:textSize="15sp" android:textStyle="bold" android:fontFamily="serif" android:letterSpacing="0.12" android:layout_marginBottom="8dp"/>
-                <ImageView android:id="@+id/ivQrCode" android:layout_width="160dp" android:layout_height="160dp" android:background="@drawable/bg_qr_shiny_gold" android:padding="8dp"/>
-                <TextView android:id="@+id/tvMacAddr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:fontFamily="monospace" android:text="MAC: --:--:--:--:--:--" android:layout_marginTop="10dp"/>
-                <TextView android:id="@+id/tvPairingCode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/act_label" android:textSize="13sp" android:textStyle="bold" android:fontFamily="monospace" android:text="Device Key: ------" android:layout_marginTop="4dp"/>
-                <TextView android:id="@+id/tvDeviceId" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/act_subtitle" android:textSize="9sp" android:text="bigmag1985mag-lang.github.io/omiga-activate" android:layout_marginTop="4dp"/>
-                <Button android:id="@+id/btnCheckActivation" android:layout_width="wrap_content" android:layout_height="42dp" android:paddingHorizontal="20dp" android:background="@drawable/bg_activation_btn_gold" android:text="🔄 Vérifier" android:textAllCaps="false" android:textColor="#0A0D1A" android:textStyle="bold" android:textSize="12sp" android:layout_marginTop="8dp" android:stateListAnimator="@animator/scale_on_focus"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🟢 Synchronisé" android:textColor="@color/act_active_green" android:textSize="11sp" android:textStyle="bold" android:layout_marginTop="8dp"/>
-            </LinearLayout>
-        </ScrollView>
+            android:padding="6dp"
+            android:layout_marginEnd="8dp">
 
-        <ScrollView
-            android:id="@+id/formActBox"
-            android:layout_width="match_parent"
+            <Button android:id="@+id/tabActQr" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/selector_side_btn" android:text="QR" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:layout_marginBottom="6dp" android:stateListAnimator="@animator/anim_scale_on_focus"/>
+            <Button android:id="@+id/tabActXtream" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/selector_side_btn" android:text="Xtream" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:layout_marginBottom="6dp" android:stateListAnimator="@animator/anim_scale_on_focus"/>
+            <Button android:id="@+id/tabActM3u" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/selector_side_btn" android:text="M3U" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:layout_marginBottom="6dp" android:stateListAnimator="@animator/anim_scale_on_focus"/>
+            <Button android:id="@+id/tabActStalker" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@drawable/selector_side_btn" android:text="Stalker" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:stateListAnimator="@animator/anim_scale_on_focus"/>
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:background="@drawable/bg_activation_card"
-            android:padding="12dp"
-            android:visibility="gone"
-            android:scrollbars="none">
-            <LinearLayout
+            android:layout_weight="1">
+
+            <ScrollView
+                android:id="@+id/qrActBox"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <TextView android:id="@+id/tvActHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="AJOUTER" android:textColor="@color/act_label" android:textSize="16sp" android:textStyle="bold" android:fontFamily="serif" android:gravity="center" android:letterSpacing="0.12" android:layout_marginBottom="10dp"/>
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_activation_card"
+                android:padding="14dp"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ACTIVATION QR" android:textColor="@color/act_label" android:textSize="14sp" android:textStyle="bold" android:fontFamily="serif" android:letterSpacing="0.12" android:layout_marginBottom="12dp"/>
+                    <FrameLayout android:layout_width="200dp" android:layout_height="200dp" android:background="@drawable/bg_qr_frame_gold_strong" android:padding="14dp">
+                        <ImageView android:id="@+id/ivQrCode" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter"/>
+                    </FrameLayout>
+                    <TextView android:id="@+id/tvMacAddr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:fontFamily="monospace" android:text="MAC: --:--:--:--:--:--" android:layout_marginTop="14dp"/>
+                    <TextView android:id="@+id/tvPairingCode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/act_label" android:textSize="12sp" android:textStyle="bold" android:fontFamily="monospace" android:text="Device Key: ------" android:layout_marginTop="4dp"/>
+                    <TextView android:id="@+id/tvDeviceId" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/act_subtitle" android:textSize="9sp" android:text="bigmag1985mag-lang.github.io/omiga-activate" android:layout_marginTop="4dp"/>
+                    <Button android:id="@+id/btnCheckActivation" android:layout_width="wrap_content" android:layout_height="42dp" android:paddingHorizontal="20dp" android:background="@drawable/bg_activation_btn_gold" android:text="🔄 Vérifier" android:textAllCaps="false" android:textColor="#0A0D1A" android:textStyle="bold" android:textSize="12sp" android:layout_marginTop="10dp" android:stateListAnimator="@animator/scale_on_focus"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🟢 Synchronisé" android:textColor="@color/act_active_green" android:textSize="11sp" android:textStyle="bold" android:layout_marginTop="8dp"/>
+                </LinearLayout>
+            </ScrollView>
 
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="NOM" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
-                <EditText android:id="@+id/etActName" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:hint="Ex: VIP" android:textColor="#FFFFFF" android:textColorHint="#5E6B85" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SERVEUR" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
-                <EditText android:id="@+id/etActHost" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:hint="http://host:8080" android:textColor="#FFFFFF" android:textColorHint="#5E6B85" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="UTILISATEUR" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
-                <EditText android:id="@+id/etActUser" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:textColor="#FFFFFF" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MOT DE PASSE" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
-                <EditText android:id="@+id/etActPass" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:inputType="textPassword" android:textColor="#FFFFFF" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MAC (STALKER)" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
-                <EditText android:id="@+id/etActMac" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:hint="00:1A:79:XX:XX:XX" android:textColor="#FFFFFF" android:textColorHint="#5E6B85" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CODE PIN (4 - OPTIONNEL)" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
-                <EditText android:id="@+id/etActPin" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:inputType="numberPassword" android:maxLength="4" android:textColor="@color/act_label" android:paddingHorizontal="12dp" android:layout_marginBottom="12dp" android:singleLine="true" android:imeOptions="actionDone"/>
-
-                <Button android:id="@+id/btnSaveServer" android:layout_width="match_parent" android:layout_height="52dp" android:background="@drawable/bg_activation_btn_gold" android:text="Enregistrer" android:textAllCaps="false" android:textColor="#0A0D1A" android:textStyle="bold" android:textSize="14sp" android:stateListAnimator="@animator/scale_on_focus"/>
-            </LinearLayout>
-        </ScrollView>
-    </FrameLayout>
+            <ScrollView
+                android:id="@+id/formActBox"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_activation_card"
+                android:padding="12dp"
+                android:visibility="gone"
+                android:scrollbars="none">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView android:id="@+id/tvActHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="AJOUTER" android:textColor="@color/act_label" android:textSize="16sp" android:textStyle="bold" android:fontFamily="serif" android:gravity="center" android:letterSpacing="0.12" android:layout_marginBottom="10dp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="NOM" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
+                    <EditText android:id="@+id/etActName" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:hint="Ex: VIP" android:textColor="#FFFFFF" android:textColorHint="#5E6B85" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SERVEUR / LIEN" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
+                    <EditText android:id="@+id/etActHost" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:hint="http://host:8080" android:textColor="#FFFFFF" android:textColorHint="#5E6B85" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="UTILISATEUR" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
+                    <EditText android:id="@+id/etActUser" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:textColor="#FFFFFF" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MOT DE PASSE" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
+                    <EditText android:id="@+id/etActPass" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:inputType="textPassword" android:textColor="#FFFFFF" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MAC (STALKER)" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
+                    <EditText android:id="@+id/etActMac" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:hint="00:1A:79:XX:XX:XX" android:textColor="#FFFFFF" android:textColorHint="#5E6B85" android:paddingHorizontal="12dp" android:layout_marginBottom="6dp" android:singleLine="true" android:imeOptions="actionNext"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CODE PIN (4 - OPTIONNEL)" android:textColor="@color/act_label" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.15" android:layout_marginBottom="3dp"/>
+                    <EditText android:id="@+id/etActPin" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/bg_activation_input" android:inputType="numberPassword" android:maxLength="4" android:textColor="@color/act_label" android:paddingHorizontal="12dp" android:layout_marginBottom="12dp" android:singleLine="true" android:imeOptions="actionDone"/>
+                    <Button android:id="@+id/btnSaveServer" android:layout_width="match_parent" android:layout_height="52dp" android:background="@drawable/bg_activation_btn_gold" android:text="Enregistrer" android:textAllCaps="false" android:textColor="#0A0D1A" android:textStyle="bold" android:textSize="14sp" android:stateListAnimator="@animator/scale_on_focus"/>
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
+    </LinearLayout>
 </LinearLayout>
