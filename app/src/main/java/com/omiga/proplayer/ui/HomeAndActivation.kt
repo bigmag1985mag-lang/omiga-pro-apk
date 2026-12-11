@@ -538,7 +538,7 @@ class ActivationActivity : AppCompatActivity() {
   private var pollJob: Job? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState)
+    super.onCreate(savedInstanceState); SoundHelper.init(this)
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_activation)
 
@@ -555,8 +555,7 @@ class ActivationActivity : AppCompatActivity() {
 
     findViewById<TextView>(R.id.tvMacAddr).text = "MAC Address:  $mac"
     findViewById<TextView>(R.id.tvPairingCode).text = "Device Key:  $dkey"
-    findViewById<TextView>(R.id.tvDeviceId).text = "الموقع العالمي للتفعيل من أي شبكة:
-$portal"
+    findViewById<TextView>(R.id.tvDeviceId).text = "الموقع العالمي للتفعيل من أي شبكة:\n$portal"
     findViewById<ImageView>(R.id.ivQrCode).setImageBitmap(QrHelper.makeQr(fullQrUrl))
 
     fun fixFocus(type: String) {
@@ -637,3 +636,4 @@ $portal"
 
   override fun onDestroy() { pollJob?.cancel(); super.onDestroy() }
 }
+
