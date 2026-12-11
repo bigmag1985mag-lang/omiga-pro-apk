@@ -10,4 +10,11 @@
     <color name="white">#FFFFFF</color>
     <color name="silver">#BDBDBD</color>
     <color name="neo_cyan">#00E5FF</color>
+    <color name="act_label">#E5C27D</color>
+    <color name="act_subtitle">#9BA8C4</color>
+    <color name="act_active_green">#4CAF50</color>
+    <color name="act_disconnect_red">#D94040</color>
+    <color name="act_xtream_purple">#8B3FE0</color>
+    <color name="act_navy_card">#0F1730</color>
+    <color name="act_navy_input">#0A0D1A</color>
 </resources>
