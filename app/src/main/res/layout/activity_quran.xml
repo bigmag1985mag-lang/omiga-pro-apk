@@ -1,8 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- خلفية المسجد النبوي الشريف ليلاً 4K -->
+    <ImageView
+        android:id="@+id/quranBgImageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/quran_masjid_nabawi_night"
+        android:focusable="false"
+        android:importantForAccessibility="no" />
+
+    <!-- طبقة إضاءة خفيفة جداً لإبراز المسجد مع حفظ وضوح النصوص -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#35000503"
+        android:focusable="false" />
+
+    <!-- واجهة القرآن الأصلية بخلفية شفافة تماماً -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_quran_emerald"
+    android:background="@android:color/transparent"
     android:orientation="vertical"
     android:padding="12dp"
     android:keepScreenOn="true">
@@ -20,7 +44,7 @@
         android:id="@+id/btnQuranBack"
         android:layout_width="76dp"
         android:layout_height="34dp"
-        android:background="@drawable/bg_frameless_focus"
+        android:background="@android:color/transparent"
         android:text="← عودة"
         android:textColor="#FFFFFF"
         android:textStyle="bold"
@@ -40,7 +64,7 @@
         android:id="@+id/etQuranSearch"
         android:layout_width="220dp"
         android:layout_height="36dp"
-        android:background="@drawable/bg_quran_card_glass"
+        android:background="@android:color/transparent"
         android:hint="🔍 ابحث عن سورة أو قارئ..."
         android:textColor="#FFFFFF"
         android:textColorHint="#6EE7B7"
@@ -62,7 +86,7 @@
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:layout_marginEnd="6dp"
-        android:background="@drawable/bg_quran_card_glass"
+        android:background="@android:color/transparent"
         android:gravity="center"
         android:focusable="true"
         android:clickable="true"
@@ -79,7 +103,7 @@
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
           android:layout_marginStart="8dp"
-          android:background="#DC2626"
+          android:background="@android:color/transparent"
           android:text=" LIVE "
           android:textColor="#FFFFFF"
           android:textSize="9sp"
@@ -94,7 +118,7 @@
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:layout_marginStart="6dp"
-        android:background="@drawable/bg_quran_card_glass"
+        android:background="@android:color/transparent"
         android:gravity="center"
         android:focusable="true"
         android:clickable="true"
@@ -111,7 +135,7 @@
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
           android:layout_marginStart="8dp"
-          android:background="#DC2626"
+          android:background="@android:color/transparent"
           android:text=" LIVE "
           android:textColor="#FFFFFF"
           android:textSize="9sp"
@@ -174,3 +198,4 @@
     </LinearLayout>
   </LinearLayout>
 </LinearLayout>
+</FrameLayout>

@@ -542,28 +542,6 @@ class ActivationActivity : AppCompatActivity() {
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_activation)
 
-        // --- OMIGA QR ACTIVATION RESTORED ---
-        try {
-            val mac = SecurityVault.getVirtualMac(this)
-            val devKey = SecurityVault.getDeviceKey(this)
-            val qrContent = "OMIGA:" + mac + ":" + devKey
-            val qrApi = "https://api.qrserver.com/v1/create-qr-code/?size=500x500&margin=10&data=" + java.net.URLEncoder.encode(qrContent, "UTF-8")
-            
-            // البحث عن ImageView الخاص بالـ QR وعرضه
-            val qrImgView = findViewById<android.widget.ImageView>(resources.getIdentifier("ivQrCode", "id", packageName))
-                ?: findViewById<android.widget.ImageView>(resources.getIdentifier("imgQr", "id", packageName))
-                ?: findViewById<android.widget.ImageView>(resources.getIdentifier("qrCodeImageView", "id", packageName))
-            
-            if (qrImgView != null) {
-                qrImgView.visibility = android.view.View.VISIBLE
-                com.bumptech.glide.Glide.with(this)
-                    .load(qrApi)
-                    .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.ALL)
-                    .into(qrImgView)
-            }
-        } catch (_: Exception) {}
-
-
     val formBox = findViewById<View>(R.id.formActBox); val qrBox = findViewById<View>(R.id.qrActBox)
     val tvHead = findViewById<TextView>(R.id.tvActHeader)
     val etName = findViewById<EditText>(R.id.etActName); val etHost = findViewById<EditText>(R.id.etActHost)
@@ -577,7 +555,8 @@ class ActivationActivity : AppCompatActivity() {
 
     findViewById<TextView>(R.id.tvMacAddr).text = "MAC Address:  $mac"
     findViewById<TextView>(R.id.tvPairingCode).text = "Device Key:  $dkey"
-    findViewById<TextView>(R.id.tvDeviceId).text = "الموقع العالمي للتفعيل من أي شبكة:\n$portal"
+    findViewById<TextView>(R.id.tvDeviceId).text = "الموقع العالمي للتفعيل من أي شبكة:
+$portal"
     findViewById<ImageView>(R.id.ivQrCode).setImageBitmap(QrHelper.makeQr(fullQrUrl))
 
     fun fixFocus(type: String) {
