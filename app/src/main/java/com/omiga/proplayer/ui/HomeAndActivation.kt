@@ -538,7 +538,7 @@ class ActivationActivity : AppCompatActivity() {
   private var pollJob: Job? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState); SoundHelper.init(this)
+    super.onCreate(savedInstanceState)
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_activation)
 

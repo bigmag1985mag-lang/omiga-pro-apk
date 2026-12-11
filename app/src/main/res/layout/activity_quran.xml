@@ -3,7 +3,31 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="#020805">
+
+    <!-- خلفية المسجد النبوي الشريف ليلاً بدقة 4K -->
+    <ImageView
+        android:id="@+id/quranMasjidBgView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/quran_masjid_nabawi_night"
+        android:focusable="false"
+        android:importantForAccessibility="no" />
+
+    <!-- طبقة تعتيم خفيفة جداً لحفظ وضوح الآيات وإبراز أنوار المسجد -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#28000000"
+        android:focusable="false" />
+
+    <!-- واجهة القرآن الأصلية -->
+    <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
 
     <!-- خلفية المسجد النبوي الشريف ليلاً 4K -->
     <ImageView
@@ -19,7 +43,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#35000503"
+        android:background="@android:color/transparent"
         android:focusable="false" />
 
     <!-- واجهة القرآن الأصلية بخلفية شفافة تماماً -->
@@ -198,4 +222,5 @@
     </LinearLayout>
   </LinearLayout>
 </LinearLayout>
+</FrameLayout>
 </FrameLayout>
