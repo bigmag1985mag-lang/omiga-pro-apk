@@ -30,6 +30,7 @@ import java.util.*
 class SplashIntroActivity : AppCompatActivity() {
   private var splashPlayer: ExoPlayer? = null
   private var navigated = false
+  private var endCardScheduled = false
   private val watchdog = Handler(Looper.getMainLooper())
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +51,12 @@ class SplashIntroActivity : AppCompatActivity() {
         exo.setMediaItem(MediaItem.fromUri(uri))
         exo.addListener(object : Player.Listener {
           override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY && !endCardScheduled) {
+              endCardScheduled = true
+              val dur = exo.duration
+              val at = if (dur > 0) (dur - 2000L).coerceAtLeast(0L) else 8000L
+              watchdog.postDelayed({ showEndCard() }, at)
+            }
             if (state == Player.STATE_ENDED) proceedToHome()
           }
           override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -64,6 +71,19 @@ class SplashIntroActivity : AppCompatActivity() {
       pv.visibility = View.GONE
       showFallbackAndProceed(fallback)
     }
+  }
+
+  private fun showEndCard() {
+    if (navigated || isFinishing) return
+    try {
+      val card = findViewById<android.view.View>(R.id.splashEndCard) ?: return
+      card.visibility = View.VISIBLE
+      card.alpha = 0f
+      card.animate().alpha(1f).setDuration(650).start()
+      val logo = findViewById<android.view.View>(R.id.ivEndLogo)
+      logo?.scaleX = 0.86f; logo?.scaleY = 0.86f
+      logo?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(650)?.start()
+    } catch (_: Throwable) {}
   }
 
   private fun showFallbackAndProceed(fallback: LinearLayout) {

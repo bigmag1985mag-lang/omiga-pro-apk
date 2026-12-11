@@ -45,7 +45,7 @@ object SoundHelper {
     val now = SystemClock.uptimeMillis()
     if (now - lastNav < 80L) return
     lastNav = now
-    play(navId, 0.32f)
+    play(navId, 0.16f)
   }
 
   fun transition() {

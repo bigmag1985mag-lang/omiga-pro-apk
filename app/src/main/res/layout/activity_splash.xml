@@ -59,14 +59,44 @@
           android:layout_marginStart="10dp" />
     </LinearLayout>
 
-    <ProgressBar
-        android:id="@+id/pbSplash"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="260dp"
-        android:layout_height="5dp"
-        android:max="100"
-        android:progress="0"
-        android:progressTint="@color/gold_main"
-        android:layout_marginTop="20dp" />
+      <ProgressBar
+          android:id="@+id/pbSplash"
+          style="?android:attr/progressBarStyleHorizontal"
+          android:layout_width="260dp"
+          android:layout_height="5dp"
+          android:max="100"
+          android:progress="0"
+          android:progressTint="@color/gold_main"
+          android:layout_marginTop="20dp" />
+  </LinearLayout>
+
+  <!-- ✅ اللوغو والاسم يظهران في آخر ثانيتين من الفيديو -->
+  <LinearLayout
+      android:id="@+id/splashEndCard"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:orientation="vertical"
+      android:gravity="center"
+      android:visibility="invisible"
+      android:clickable="false"
+      android:focusable="false">
+    <ImageView
+        android:id="@+id/ivEndLogo"
+        android:layout_width="120dp"
+        android:layout_height="120dp"
+        android:src="@drawable/custom_logo"
+        android:scaleType="fitCenter"/>
+    <TextView
+        android:id="@+id/tvEndTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="OMIGA PRO"
+        android:textColor="@color/white"
+        android:textSize="34sp"
+        android:textStyle="bold"
+        android:fontFamily="serif"
+        android:letterSpacing="0.08"
+        android:layout_marginTop="10dp"/>
   </LinearLayout>
 </FrameLayout>
