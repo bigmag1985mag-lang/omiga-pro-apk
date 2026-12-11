@@ -435,15 +435,25 @@ object IptvRepository {
             val processedIds = (prefsRelay.getStringSet("ids", null) ?: emptySet<String>()).toMutableSet()
             if (!processedIds.contains(msgId)) {
               val dec = SecurityVault.decryptCloudRelayMsg(ctx, ev.optString("message"))
-              if (dec != null && dec.optString("url").isNotEmpty()) {
-                val pin = dec.optString("pin").trim()
-                SecurityVault.setPinHash(ctx, if (pin.length == 4) SecurityVault.sha256(pin) else "")
-                val cur = SecurityVault.getPlaylists(ctx).toMutableList()
-                cur.add(PlaylistConfig(dec.optString("id", "pl_$msgId"), dec.optString("name", "OMIGA VIP"), dec.optString("type", "m3u"), dec.optString("url"), dec.optString("user"), dec.optString("pass"), dec.optString("smac").ifEmpty { dec.optString("mac") }))
-                val deduped = cur.distinctBy { it.serverUrl }.toMutableList()
-                SecurityVault.savePlaylists(ctx, deduped); SecurityVault.setActiveIndex(ctx, deduped.lastIndex)
-                clearAllCache(); activated = true
-                processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
+              if (dec != null) {
+                val _arr = dec.optJSONArray("playlists")
+                val _items = ArrayList<org.json.JSONObject>()
+                if (_arr != null && _arr.length() > 0) { for (_i in 0 until _arr.length()) _items.add(_arr.getJSONObject(_i)) }
+                else if (dec.optString("url").isNotEmpty()) _items.add(dec)
+                if (_items.isNotEmpty()) {
+                  val cur = SecurityVault.getPlaylists(ctx).toMutableList()
+                  for ((_k, _it) in _items.withIndex()) {
+                    val pin = _it.optString("pin").trim()
+                    if (pin.length == 4) SecurityVault.setPinHash(ctx, SecurityVault.sha256(pin))
+                    var _t = _it.optString("type", "m3u").lowercase()
+                    if (_t == "xc") _t = "xtream"
+                    cur.add(PlaylistConfig("pl_${msgId}_$_k", _it.optString("name", "OMIGA VIP"), _t, _it.optString("url"), _it.optString("user"), _it.optString("pass"), _it.optString("mac", _it.optString("smac"))))
+                  }
+                  val deduped = cur.distinctBy { it.serverUrl }.toMutableList()
+                  SecurityVault.savePlaylists(ctx, deduped); SecurityVault.setActiveIndex(ctx, deduped.lastIndex)
+                  clearAllCache(); activated = true
+                  processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
+                }
               }
             }
           }
