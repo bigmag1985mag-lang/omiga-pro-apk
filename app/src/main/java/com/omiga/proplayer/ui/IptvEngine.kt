@@ -421,7 +421,9 @@ object IptvRepository {
   suspend fun checkGlobalCloudActivation(ctx: Context): Boolean = withContext(Dispatchers.IO) {
     try {
       val topic = SecurityVault.getGlobalCloudTopic(ctx)
-      val body = httpGet("https://ntfy.sh/$topic/json?poll=1&since=15m")
+      val _srvs = listOf("ntfy.sh","ntfy.envs.net","ntfy.mzte.de","ntfy.tedomum.net","ntfy.adminforge.de")
+        var body = ""
+        for (_s in _srvs) { try { val _b = httpGet("https://$_s/$topic/json?poll=1&since=15m"); if (_b.isNotBlank()) { body = _b; break } } catch (_: Exception) {} }
       if (body.isBlank()) return@withContext false
       var activated = false
       body.lineSequence().forEach { line ->
