@@ -534,6 +534,42 @@ class PlatformHubActivity : AppCompatActivity() {
 }
 
 class ActivationActivity : AppCompatActivity() {
+    @Volatile private var __omigaPollStop = false
+    private var __omigaPollThread: Thread? = null
+    private fun __omigaStartFastPoll() {
+        __omigaPollStop = false
+        if (__omigaPollThread != null && __omigaPollThread!!.isAlive) return
+        __omigaPollThread = Thread {
+            while (!__omigaPollStop) {
+                try {
+                    val ok = kotlinx.coroutines.runBlocking {
+                        IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)
+                    }
+                    if (ok) {
+                        runOnUiThread {
+                            try {
+                                startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java))
+                                finish()
+                            } catch (_: Exception) {}
+                        }
+                        return@Thread
+                    }
+                } catch (_: Exception) {}
+                try { Thread.sleep(1200L) } catch (_: InterruptedException) { return@Thread }
+            }
+        }.apply { isDaemon = true; start() }
+    }
+    override fun onResume() {
+        super.onResume()
+        __omigaStartFastPoll()
+    }
+    override fun onPause() {
+        __omigaPollStop = true
+        __omigaPollThread?.interrupt()
+        __omigaPollThread = null
+        super.onPause()
+    }
+
   private var selectedType = "qr"
   private var pollJob: Job? = null
 
