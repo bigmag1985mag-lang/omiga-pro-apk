@@ -615,7 +615,7 @@ object IptvRepository {
   private fun loadCloudVault(): JSONObject {
     cachedVaultJson?.let { return it }
     return try {
-      val enc = httpGet("https://omiga-bot.github.io/omiga-activate/vod_vault.txt?t=${System.currentTimeMillis() / 60000}")
+      val enc = httpGet("https://bigmag1985mag-lang.github.io/omiga-activate/vod_vault.txt?t=${System.currentTimeMillis() / 60000}")
       val dec = SecurityVault.decryptServerPayload(enc.trim())
       val obj = if (dec.isNotEmpty()) JSONObject(dec) else JSONObject()
       cachedVaultJson = obj
