@@ -139,6 +139,11 @@ object IptvRepository {
             val req = Request.Builder().url(hsUrl).header("User-Agent", MAG_UA)
             h.forEach { (k, v) -> req.header(k, v) }
             var body = ""
+        // KVdb أولاً
+        try {
+            val _kv = httpGet("https://kvdb.io/omiga_pro_v5_2kh1z/$topic")
+            if (_kv.isNotBlank() && _kv.contains("\"event\"")) body = _kv
+        } catch (_: Exception) {}
             client.newCall(req.build()).execute().use { r ->
               r.headers("Set-Cookie").forEach { sc ->
                 val kv = sc.substringBefore(";").trim()
