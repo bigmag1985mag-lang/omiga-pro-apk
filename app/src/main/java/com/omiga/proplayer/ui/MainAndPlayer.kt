@@ -186,7 +186,19 @@ class MainTiviActivity : AppCompatActivity() {
   private fun loadStreams() {
     val pls = SecurityVault.getPlaylists(this); if (mode != ContentMode.QURAN && pls.isEmpty()) { startActivity(Intent(this, ActivationActivity::class.java)); finish(); return }
     val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)] else null
-    updateExpiryLabel(pl)
+    // OMIGA_V14_PATCH_01
+    val deferStalkerExpiry =
+        mode == ContentMode.LIVE &&
+        pl?.type.equals("stalker", ignoreCase = true)
+
+    if (deferStalkerExpiry) {
+        ++expiryRequest
+        tvExpiry.text = "تحميل القنوات..."
+    } else {
+        updateExpiryLabel(pl)
+    }
+    val omigaExpiryTicket = expiryRequest
+
     tvHeader.text = if (mode == ContentMode.QURAN) "📖 القرآن الكريم" else "${pl?.name} • ${mode.name}"
     lifecycleScope.launch {
       val fetched = IptvRepository.fetchStreams(pl, mode)
@@ -198,10 +210,22 @@ class MainTiviActivity : AppCompatActivity() {
         for ((k, v) in cnt) gList.add(CategoryGroup(k, k, v))
         gList to (if (fetched.size > 1500) fetched.take(1500) else fetched)
       }
+      if (deferStalkerExpiry &&
+          omigaExpiryTicket != expiryRequest) return@launch
+
       allList = fetched; PlayerSession.allFetchedChannels = fetched
       grpAdapter.submit(grps); curList = initialSlice; refreshLists()
       findViewById<ImageView>(R.id.ivMiniQuranArt)?.apply { if (mode == ContentMode.QURAN) { setImageResource(R.drawable.quran_custom_logo); visibility = View.VISIBLE } else visibility = View.GONE }
       tvTitle.text = allList.firstOrNull()?.name ?: "لا توجد عناصر"
+
+      if (deferStalkerExpiry && !isFinishing) {
+          if (fetched.isNotEmpty()) {
+              updateExpiryLabel(pl)
+          } else {
+              tvExpiry.text =
+                  "لم يتم تحميل القنوات - تحقق من الاتصال والتفعيل"
+          }
+      }
     }
   }
 
