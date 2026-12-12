@@ -1,7 +1,7 @@
 plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 android {
   namespace 'com.omiga.proplayer'; compileSdk 34
-  defaultConfig { applicationId "com.omiga.proplayer"; minSdk 21; targetSdk 34; versionCode 49; versionName "49.0-QR-HIGH-SPEED" }
+  defaultConfig { applicationId "com.omiga.proplayer"; minSdk 21; targetSdk 34; versionCode 50; versionName "50.0-FAST-PLAYLISTS" }
   signingConfigs { release { storeFile file("omiga.jks"); storePassword "omiga2025"; keyAlias "omiga"; keyPassword "omiga2025" } }
   buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
   lint { checkReleaseBuilds false; abortOnError false }

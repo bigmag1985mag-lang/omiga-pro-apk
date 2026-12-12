@@ -441,20 +441,38 @@ object IptvRepository {
               if (dec != null) {
                 val _arr = dec.optJSONArray("playlists")
                 val _items = ArrayList<org.json.JSONObject>()
-                if (_arr != null && _arr.length() > 0) { for (_i in 0 until _arr.length()) _items.add(_arr.getJSONObject(_i)) }
-                else if (dec.optString("url").isNotEmpty()) _items.add(dec)
-                if (_items.isNotEmpty()) {
-                  val cur = SecurityVault.getPlaylists(ctx).toMutableList()
+                if (_arr != null) {
+                  // The portal sends the full list; an empty array intentionally means delete all portal entries.
+                  for (_i in 0 until _arr.length()) _items.add(_arr.getJSONObject(_i))
+                } else if (dec.optString("url").isNotEmpty()) {
+                  _items.add(dec)
+                }
+                val hasAuthoritativeList = _arr != null || _items.isNotEmpty()
+                if (hasAuthoritativeList) {
+                  val existing = SecurityVault.getPlaylists(ctx)
+                  // Keep manually-added app playlists; replace only entries previously received from the portal.
+                  val manual = existing.filterNot { it.id.startsWith("pl_") }
+                  val remote = ArrayList<PlaylistConfig>()
                   for ((_k, _it) in _items.withIndex()) {
                     val pin = _it.optString("pin").trim()
                     if (pin.length == 4) SecurityVault.setPinHash(ctx, SecurityVault.sha256(pin))
                     var _t = _it.optString("type", "m3u").lowercase()
                     if (_t == "xc") _t = "xtream"
-                    cur.add(PlaylistConfig("pl_${msgId}_$_k", _it.optString("name", "OMIGA VIP"), _t, _it.optString("url"), _it.optString("user"), _it.optString("pass"), _it.optString("mac", _it.optString("smac"))))
+                    remote.add(PlaylistConfig("pl_${msgId}_$_k", _it.optString("name", "OMIGA VIP"), _t, _it.optString("url"), _it.optString("user"), _it.optString("pass"), _it.optString("mac", _it.optString("smac"))))
                   }
-                  val deduped = cur.distinctBy { it.serverUrl }.toMutableList()
-                  SecurityVault.savePlaylists(ctx, deduped); SecurityVault.setActiveIndex(ctx, deduped.lastIndex)
-                  clearAllCache(); activated = true
+                  // Deduplicate duplicate portal entries only; never compare against or discard manual entries.
+                  val merged = (manual + remote.distinctBy { it.serverUrl }).toMutableList()
+                  SecurityVault.savePlaylists(ctx, merged)
+                  if (merged.isNotEmpty()) {
+                    val active = if (remote.isNotEmpty()) manual.size.coerceAtMost(merged.lastIndex)
+                      else SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)
+                    SecurityVault.setActiveIndex(ctx, active)
+                  } else {
+                    SecurityVault.setActiveIndex(ctx, 0)
+                  }
+                  clearAllCache()
+                  if (remote.isNotEmpty()) activated = true
+                  // Mark even empty-list updates processed, otherwise the delete repeats on every poll.
                   processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
                 }
               }
