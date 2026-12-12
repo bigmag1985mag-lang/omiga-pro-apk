@@ -11,23 +11,23 @@ data class QuranReciter(
 object QuranVault {
     // 1. قنوات البث المباشر الرسمية من الحرمين الشريفين
     val liveMakkah = StreamChannel(
-        id = "quran_makkah_live",
+        id = "q_makkah",
         num = 1,
         name = "🕋 بث مباشر • قناة القرآن الكريم (مكة المكرمة)",
         logo = "https://i.imgur.com/eBkWd8m.png",
         groupName = "القرآن الكريم مباشر",
-        streamUrl = "https://sauditv-hls.akamaized.net/live/quran/playlist.m3u8",
+        streamUrl = "https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8",
         epgNow = "FHD Live",
         epgNext = ""
     )
 
     val liveMadinah = StreamChannel(
-        id = "sunnah_madinah_live",
+        id = "q_madinah",
         num = 2,
         name = "🕌 بث مباشر • قناة السنة النبوية (المدينة المنورة)",
         logo = "https://i.imgur.com/vHq4wHj.png",
         groupName = "القرآن الكريم مباشر",
-        streamUrl = "https://sauditv-hls.akamaized.net/live/sunnah/playlist.m3u8",
+        streamUrl = "https://cdn-globecast.akamaized.net/live/eds/saudi_sunnah/hls_roku/index.m3u8",
         epgNow = "FHD Live",
         epgNext = ""
     )

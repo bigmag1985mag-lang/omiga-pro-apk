@@ -7,6 +7,9 @@ import okhttp3.*
 import org.json.*
 import java.io.*
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -38,17 +41,21 @@ object IptvRepository {
   }
 
   private val memCache = ConcurrentHashMap<String, List<StreamChannel>>()
+  private val expiryCache = ConcurrentHashMap<String, String>()
   private val omigaInflight = ConcurrentHashMap<String, Deferred<List<StreamChannel>>>()
   private val omigaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val OMIGA_SE_RX = Regex("""s\d{1,2}[\s._-]*e\d{1,2}""", RegexOption.IGNORE_CASE)
   private val stalkerCache = ConcurrentHashMap<String, StalkerAuthSession>()
+  private val stalkerProfileCache = ConcurrentHashMap<String, String>()
   var lastPlaybackHeaders: Map<String, String> = emptyMap()
 
   private const val MAG_UA = "Mozilla/5.0 (QtEmbedded; U; Linux; C) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
 
   fun clearAllCache() {
     memCache.clear()
+    expiryCache.clear()
     stalkerCache.clear()
+    stalkerProfileCache.clear()
   }
 
   private fun httpGet(url: String, headers: Map<String, String> = emptyMap(), ua: String = "VLC/3.0.20 LibVLC/3.0.20"): String {
@@ -154,7 +161,8 @@ object IptvRepository {
                 h["Cookie"] = (serverCookies + mc).joinToString("; ")
                 h["Authorization"] = "Bearer $tk"
                 val metrics = URLEncoder.encode("""{"mac":"$cleanMac","sn":"$sn","model":"MAG254","type":"STB","uid":"$devId","random":"$rnd"}""", "UTF-8")
-                try { httpGet("$ep?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A%200.2.18-r23-254&num_banks=2&sn=$sn&stb_type=MAG254&client_type=STB&image_version=218&video_out=hdmi&device_id=$devId&device_id2=$devId2&signature=$sig&auth_second_step=1&hw_version=2.6-IB-00&not_valid_token=0&metrics=$metrics&token=$tk&JsHttpRequest=1-xml", h, MAG_UA) } catch (_: Exception) {}
+                val profileRaw = try { httpGet("$ep?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A%200.2.18-r23-254&num_banks=2&sn=$sn&stb_type=MAG254&client_type=STB&image_version=218&video_out=hdmi&device_id=$devId&device_id2=$devId2&signature=$sig&auth_second_step=1&hw_version=2.6-IB-00&not_valid_token=0&metrics=$metrics&token=$tk&JsHttpRequest=1-xml", h, MAG_UA) } catch (_: Exception) { "" }
+                if (profileRaw.isNotBlank()) stalkerProfileCache[cacheKey] = profileRaw
                 try { httpGet("$ep?type=stb&action=do_auth&login=&password=&device_id=$devId&device_id2=$devId2&token=$tk&JsHttpRequest=1-xml", h, MAG_UA) } catch (_: Exception) {}
                 val session = StalkerAuthSession(ep, origin, h, tk)
                 stalkerCache[cacheKey] = session
@@ -283,8 +291,8 @@ object IptvRepository {
           if (ch.contains("AlSunnahAlNabawiyah", true) || ch.contains("SaudiSunnah", true)) madinah.add(u)
         }
       }
-      if (makkah.isNotEmpty()) QuranLibrary.MAKKAH_URLS = (makkah + QuranLibrary.MAKKAH_URLS).distinct()
-      if (madinah.isNotEmpty()) QuranLibrary.MADINAH_URLS = (madinah + QuranLibrary.MADINAH_URLS).distinct()
+      if (makkah.isNotEmpty()) QuranLibrary.MAKKAH_URLS = (QuranLibrary.MAKKAH_URLS + makkah).distinct()
+      if (madinah.isNotEmpty()) QuranLibrary.MADINAH_URLS = (QuranLibrary.MADINAH_URLS + madinah).distinct()
     } catch (_: Exception) {}
   }
 
@@ -304,12 +312,10 @@ object IptvRepository {
 
   suspend fun resolvePlayableUrl(ch: StreamChannel): String = withContext(Dispatchers.IO) {
     lastPlaybackHeaders = emptyMap()
-    if (ch.id == "q_makkah") {
-      if (QuranLibrary.MAKKAH_URLS.size <= 4) refreshHaramLiveStreamsFromDirectory()
+    if (ch.id == "q_makkah" || ch.id == "quran_makkah_live") {
       return@withContext QuranLibrary.MAKKAH_URLS.first()
     }
-    if (ch.id == "q_madinah") {
-      if (QuranLibrary.MADINAH_URLS.size <= 4) refreshHaramLiveStreamsFromDirectory()
+    if (ch.id == "q_madinah" || ch.id == "sunnah_madinah_live") {
       return@withContext QuranLibrary.MADINAH_URLS.first()
     }
     val pl = ch.playlist ?: return@withContext ch.streamUrl
@@ -366,6 +372,117 @@ object IptvRepository {
       } catch (_: Exception) {}
     }
     return pl
+  }
+
+  private fun formatExpiryDate(rawValue: String): String? {
+    val raw = rawValue.trim().trim('"', '\'')
+    if (raw.isEmpty() || raw.equals("null", true) || raw.equals("none", true) || raw == "0000-00-00") return null
+    raw.toLongOrNull()?.let { epoch ->
+      if (epoch <= 0L) return "غير محدد"
+      val millis = if (epoch > 100_000_000_000L) epoch else epoch * 1000L
+      return SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(millis))
+    }
+    val patterns = listOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd HH:mm:ss", "dd-MM-yyyy HH:mm:ss", "dd/MM/yyyy HH:mm:ss", "MM/dd/yyyy HH:mm:ss", "yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy", "dd-MM-yyyy")
+    for (pattern in patterns) try {
+      val f = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+      val date = f.parse(raw)
+      if (date != null) return SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(date)
+    } catch (_: Exception) {}
+    return raw.takeIf { it.length <= 40 }
+  }
+
+  private fun findStalkerExpiry(value: Any?, depth: Int = 0): String? {
+    if (depth > 6) return null
+    if (value is JSONObject) {
+      val keys = value.keys().asSequence().toList()
+      val priority = listOf("expirebillingdate", "expdate", "expiredate", "expirydate", "expirationdate", "validuntil", "enddate", "expiresat", "expiration", "expires", "expire", "expiry", "exp")
+      for (wanted in priority) {
+        val key = keys.firstOrNull { it.lowercase().replace(Regex("[^a-z]"), "") == wanted } ?: continue
+        formatExpiryDate(value.optString(key))?.let { return it }
+      }
+      for (key in keys) findStalkerExpiry(value.opt(key), depth + 1)?.let { return it }
+    } else if (value is JSONArray) {
+      for (i in 0 until value.length()) findStalkerExpiry(value.opt(i), depth + 1)?.let { return it }
+    }
+    return null
+  }
+
+  private fun readM3uExpiry(pl: PlaylistConfig): String? {
+    try {
+      val uri = Uri.parse(pl.serverUrl)
+      val queryKeys = setOf("exp", "exp_date", "expire", "expire_date", "expiredate", "expiry", "expires", "expires_at", "expiration", "expiration_date", "end_date", "valid_until", "validto")
+      for (key in uri.queryParameterNames) {
+        if (key.lowercase() in queryKeys) uri.getQueryParameter(key)?.let { formatExpiryDate(it)?.let { date -> return date } }
+      }
+      val req = Request.Builder().url(pl.serverUrl).header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20").header("Range", "bytes=0-16383").get().build()
+      client.newCall(req).execute().use { resp ->
+        val headerNames = listOf("X-Expire", "X-Expire-Date", "X-Expiry-Date", "X-Expiration-Date", "X-Subscription-Expiry", "X-Subscription-Expires", "X-Account-Expires", "X-Plan-Expiry")
+        for (key in headerNames) resp.header(key)?.let { formatExpiryDate(it)?.let { date -> return date } }
+        val input = resp.body?.byteStream() ?: return null
+        val buffer = ByteArray(16 * 1024)
+        var size = 0
+        while (size < buffer.size) {
+          val n = input.read(buffer, size, buffer.size - size)
+          if (n <= 0) break
+          size += n
+        }
+        val head = String(buffer, 0, size, Charsets.UTF_8)
+        val match = Regex("""(?i)(?:exp(?:[_-]?date)?|expire(?:s|[_-]?date)?|expiry|expiration(?:[_-]?date)?|valid[_-]?(?:until|to)|end[_-]?date)\s*[=:]\s*["']?([^\s,;"'<>#]+)""").find(head)
+        match?.groupValues?.getOrNull(1)?.let { formatExpiryDate(it)?.let { date -> return date } }
+      }
+    } catch (_: Exception) {}
+    return null
+  }
+
+  private fun fetchXtreamExpiry(pl: PlaylistConfig): String? {
+    if (pl.username.isBlank() || pl.serverUrl.isBlank()) return null
+    val host = pl.serverUrl.trim().let { if (it.startsWith("http", true)) it.trimEnd('/') else "http://$it".trimEnd('/') }
+    val u = URLEncoder.encode(pl.username, "UTF-8")
+    val p = URLEncoder.encode(pl.password, "UTF-8")
+    val info = JSONObject(httpGet("$host/player_api.php?username=$u&password=$p")).optJSONObject("user_info") ?: return null
+    val raw = info.optString("exp_date").trim()
+    return formatExpiryDate(raw) ?: if (raw.isEmpty() || raw.equals("null", true)) "غير محدد" else null
+  }
+
+  private fun fetchStalkerExpiry(pl: PlaylistConfig): String? {
+    val cleanMac = pl.macAddress.trim().uppercase().replace("-", ":").replace(Regex("[^0-9A-F:]"), "").ifEmpty { "00:1A:79:44:55:66" }
+    val sessionKey = "${pl.serverUrl.trim()}|$cleanMac"
+    val sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, false)
+    if (sess.token.isBlank()) return null
+    val body = stalkerProfileCache[sessionKey] ?: run {
+      val sn = SecurityVault.sha256("SN_$cleanMac").uppercase().take(13)
+      val devId = SecurityVault.sha256("DEV1_$cleanMac").uppercase()
+      val devId2 = SecurityVault.sha256("DEV2_$cleanMac").uppercase()
+      val sig = SecurityVault.sha256("$sn$cleanMac").uppercase()
+      val metrics = URLEncoder.encode("""{"mac":"$cleanMac","sn":"$sn","model":"MAG254","type":"STB","uid":"$devId","random":""}""", "UTF-8")
+      httpGet("${sess.endpoint}?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A%200.2.18-r23-254&num_banks=2&sn=$sn&stb_type=MAG254&client_type=STB&image_version=218&video_out=hdmi&device_id=$devId&device_id2=$devId2&signature=$sig&auth_second_step=1&hw_version=2.6-IB-00&not_valid_token=0&metrics=$metrics&token=${URLEncoder.encode(sess.token, "UTF-8")}&JsHttpRequest=1-xml", sess.headers, MAG_UA)
+        .also { stalkerProfileCache[sessionKey] = it }
+    }
+    val json = try { JSONObject(cleanJsonBody(body)) } catch (_: Exception) { return null }
+    return findStalkerExpiry(json.opt("js") ?: json)
+  }
+
+  suspend fun getPlaylistExpiry(plInput: PlaylistConfig?): String? = withContext(Dispatchers.IO) {
+    val input = plInput ?: return@withContext null
+    val pl = normalizeXtreamPl(input)
+    val type = pl.type.lowercase()
+    val cacheKey = "$type|${pl.serverUrl.trimEnd('/')}|${pl.username}|${pl.macAddress}"
+    expiryCache[cacheKey]?.let { return@withContext it }
+    val expiry = try {
+      when (type) {
+        "xtream", "xc" -> fetchXtreamExpiry(pl)
+        "stalker" -> fetchStalkerExpiry(pl)
+        "m3u" -> readM3uExpiry(pl)
+        else -> null
+      }
+    } catch (_: Exception) { null }
+    val display = expiry ?: when (type) {
+      "m3u" -> "لا يقدمه رابط M3U"
+      "stalker" -> "لا تقدمه بوابة Stalker"
+      else -> "غير متاح من المزود"
+    }
+    if (expiry != null) expiryCache[cacheKey] = display
+    display
   }
 
   suspend fun fetchMediaDetails(ch: StreamChannel): SeriesDetailMeta = withContext(Dispatchers.IO) {

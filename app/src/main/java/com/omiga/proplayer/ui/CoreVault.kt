@@ -128,28 +128,6 @@ object NeoDialogs {
   }
 }
 
-object GoogleTvSound {
-  private var lastTick = 0L
-  fun play(ctx: Context, effect: Int = android.media.AudioManager.FX_FOCUS_NAVIGATION_UP) {
-    try {
-      val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
-      am?.playSoundEffect(effect, 0.85f)
-    } catch (_: Exception) {}
-  }
-  fun attachToWindow(a: Activity) {
-    a.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { oldV, newV ->
-      if (newV != null && oldV != newV) {
-        val now = System.currentTimeMillis()
-        if (now - lastTick > 45L) {
-          lastTick = now
-          play(a, android.media.AudioManager.FX_FOCUS_NAVIGATION_UP)
-        }
-      }
-    }
-  }
-}
-
-
 // مُحرّك القوام الأزرق المتموج 4K: يبدّل الخلفيات كل 30 ثانية بنعومة في جميع الواجهات الظاهرة والنوافذ المخفية (ما عدا الرئيسية)!
 object BlueWaveAnimator {
   private val WAVES = intArrayOf(R.drawable.bg_app_royal, R.drawable.bg_app_royal, R.drawable.bg_app_royal, R.drawable.bg_app_royal)
@@ -205,7 +183,6 @@ object ImmersiveHelper {
     c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if (a.window.decorView.getTag(R.id.tvDlgTitle) == null) {
       a.window.decorView.setTag(R.id.tvDlgTitle, true)
-      GoogleTvSound.attachToWindow(a)
       try {
         a.overridePendingTransition(R.anim.cinematic_enter, R.anim.cinematic_exit)
       } catch (_: Exception) {}
@@ -224,17 +201,13 @@ object QrHelper {
 }
 
 object QuranLibrary {
+  // Verified current HLS endpoints; all entries are tried in order when the player reports an error.
   var MAKKAH_URLS = listOf(
-    "https://cdnamd-hls-globecast.akamaized.net/live/ramdisk/saudi_quran/hls_snr/saudi_quran.m3u8",
-    "https://shls-makkahtv-prod-dub.shahid.net/out/v1/da6848b48272472f9a1c3037e2f8a36e/index.m3u8",
-    "https://AlQuranAlKareem.akamaized.net/hls/live/2041614/MakkahTV/index.m3u8",
-    "https://live.kwikmotion.com/ksaquranlive/ksaquran.smil/playlist.m3u8"
+    "https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8",
+    "http://m.live.net.sa:1935/live/quran/gmswf.m3u8"
   )
   var MADINAH_URLS = listOf(
-    "https://cdnamd-hls-globecast.akamaized.net/live/ramdisk/saudi_sunnah/hls_snr/saudi_sunnah.m3u8",
-    "https://shls-madinahtv-prod-dub.shahid.net/out/v1/0dc1e26f4d41472c8a31670541fb5558/index.m3u8",
-    "https://AlSunnahAlNabawiyah.akamaized.net/hls/live/2041615/MadinahTV/index.m3u8",
-    "https://live.kwikmotion.com/ksasunnah/ksasunnah.smil/playlist.m3u8"
+    "https://cdn-globecast.akamaized.net/live/eds/saudi_sunnah/hls_roku/index.m3u8"
   )
 
   val SURAH_START_PAGE = intArrayOf(

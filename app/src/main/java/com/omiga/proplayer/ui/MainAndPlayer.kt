@@ -76,7 +76,8 @@ class MainTiviActivity : AppCompatActivity() {
   private lateinit var miniView: PlayerView; private lateinit var liveThreePane: View
   private lateinit var rvChannels: RecyclerView; private lateinit var rvPosters: RecyclerView
   private lateinit var grpAdapter: GroupAdapter; private lateinit var chAdapter: ChannelEpgAdapter; private lateinit var posterAdapter: PosterGridAdapter
-  private lateinit var tvHeader: TextView; private lateinit var tvTitle: TextView; private lateinit var tvTime: TextView; private lateinit var tvDesc: TextView; private lateinit var tvClock: TextView
+  private lateinit var tvHeader: TextView; private lateinit var tvTitle: TextView; private lateinit var tvTime: TextView; private lateinit var tvDesc: TextView; private lateinit var tvClock: TextView; private lateinit var tvExpiry: TextView
+  private var expiryRequest = 0
   private var allList: List<StreamChannel> = emptyList(); private var curList: List<StreamChannel> = emptyList()
   private var mode = ContentMode.LIVE; private var previewId: String? = null; private var openingFull = false; private var haramIdx = 0
   private val h = Handler(Looper.getMainLooper())
@@ -95,7 +96,7 @@ class MainTiviActivity : AppCompatActivity() {
     val rad = 15f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
     miniView.outlineProvider = rp; miniView.clipToOutline = true
     findViewById<ImageView>(R.id.ivMiniQuranArt)?.apply { outlineProvider = rp; clipToOutline = true }
-    tvHeader = findViewById(R.id.tvPlaylistHeader); tvTitle = findViewById(R.id.tvPreviewTitle); tvTime = findViewById(R.id.tvPreviewTime); tvDesc = findViewById(R.id.tvPreviewDesc); tvClock = findViewById(R.id.tvClockTop)
+    tvHeader = findViewById(R.id.tvPlaylistHeader); tvTitle = findViewById(R.id.tvPreviewTitle); tvTime = findViewById(R.id.tvPreviewTime); tvDesc = findViewById(R.id.tvPreviewDesc); tvClock = findViewById(R.id.tvClockTop); tvExpiry = findViewById(R.id.tvSubscriptionExpiry)
     val rvG = findViewById<RecyclerView>(R.id.rvGroups); rvChannels = findViewById(R.id.rvChannelsEpg); rvPosters = findViewById(R.id.rvPosterGrid)
     rvG.setHasFixedSize(true); rvChannels.setHasFixedSize(true); rvPosters.setHasFixedSize(true)
     rvG.layoutManager = LinearLayoutManager(this); rvChannels.layoutManager = LinearLayoutManager(this); rvPosters.layoutManager = GridLayoutManager(this, SecurityVault.getPosterSpan(this))
@@ -169,11 +170,23 @@ class MainTiviActivity : AppCompatActivity() {
     previewId = ch.id; haramIdx = 0; tvTitle.text = ch.name; tvTime.text = "الآن • ${ch.epgNow}"
     lifecycleScope.launch { playShared(IptvRepository.resolvePlayableUrl(ch), false) }
   }
-private fun refreshLists() { h.post { autoPlayOnce() }; PlayerSession.channelList = curList; if (mode == ContentMode.MOVIES || mode == ContentMode.SERIES) posterAdapter.submit(curList) else chAdapter.submit(curList, PlayerSession.currentIndex) }
+  private fun refreshLists() { h.post { autoPlayOnce() }; PlayerSession.channelList = curList; if (mode == ContentMode.MOVIES || mode == ContentMode.SERIES) posterAdapter.submit(curList) else chAdapter.submit(curList, PlayerSession.currentIndex) }
+
+  private fun updateExpiryLabel(pl: PlaylistConfig?) {
+    val request = ++expiryRequest
+    tvExpiry.text = "📅 تاريخ انتهاء التفعيل: جاري التحقق..."
+    lifecycleScope.launch {
+      val expiry = IptvRepository.getPlaylistExpiry(pl)
+      if (request == expiryRequest && !isFinishing) {
+        tvExpiry.text = "📅 تاريخ انتهاء التفعيل: ${expiry ?: "غير متاح من المصدر"}"
+      }
+    }
+  }
 
   private fun loadStreams() {
     val pls = SecurityVault.getPlaylists(this); if (mode != ContentMode.QURAN && pls.isEmpty()) { startActivity(Intent(this, ActivationActivity::class.java)); finish(); return }
     val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)] else null
+    updateExpiryLabel(pl)
     tvHeader.text = if (mode == ContentMode.QURAN) "📖 القرآن الكريم" else "${pl?.name} • ${mode.name}"
     lifecycleScope.launch {
       val fetched = IptvRepository.fetchStreams(pl, mode)
@@ -256,15 +269,14 @@ class MultiScreenActivity : AppCompatActivity() {
         if (hasFocus) switchAudioToSlot(i)
       }
       slots[i].setOnClickListener {
-        GoogleTvSound.play(this, android.media.AudioManager.FX_KEY_CLICK)
         switchAudioToSlot(i)
         openContentPickerForSlot(i)
       }
     }
 
-    findViewById<Button>(R.id.btnMs2).setOnClickListener { GoogleTvSound.play(this); applyLayoutCount(2) }
-    findViewById<Button>(R.id.btnMs3).setOnClickListener { GoogleTvSound.play(this); applyLayoutCount(3) }
-    findViewById<Button>(R.id.btnMs4).setOnClickListener { GoogleTvSound.play(this); applyLayoutCount(4) }
+    findViewById<Button>(R.id.btnMs2).setOnClickListener { applyLayoutCount(2) }
+    findViewById<Button>(R.id.btnMs3).setOnClickListener { applyLayoutCount(3) }
+    findViewById<Button>(R.id.btnMs4).setOnClickListener { applyLayoutCount(4) }
     findViewById<Button>(R.id.btnMsBack).setOnClickListener { finish() }
 
     val startCnt = intent.getIntExtra("screen_count", 4).coerceIn(2, 4)
@@ -510,8 +522,8 @@ class FullPlayerActivity : AppCompatActivity() {
   private val errL = object : Player.Listener {
     override fun onPlayerError(error: PlaybackException) {
       val cur = PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)
-      if (cur?.id == "q_makkah" && haramIdx + 1 < QuranLibrary.MAKKAH_URLS.size) { curUrl = QuranLibrary.MAKKAH_URLS[++haramIdx]; loadExo(curUrl, 2, true); return }
-      if (cur?.id == "q_madinah" && haramIdx + 1 < QuranLibrary.MADINAH_URLS.size) { curUrl = QuranLibrary.MADINAH_URLS[++haramIdx]; loadExo(curUrl, 2, true); return }
+      if ((cur?.id == "q_makkah" || cur?.id == "quran_makkah_live") && haramIdx + 1 < QuranLibrary.MAKKAH_URLS.size) { curUrl = QuranLibrary.MAKKAH_URLS[++haramIdx]; loadExo(curUrl, 2, true); return }
+      if ((cur?.id == "q_madinah" || cur?.id == "sunnah_madinah_live") && haramIdx + 1 < QuranLibrary.MADINAH_URLS.size) { curUrl = QuranLibrary.MADINAH_URLS[++haramIdx]; loadExo(curUrl, 2, true); return }
       if (!fallbackTried && curUrl.isNotEmpty()) {
         fallbackTried = true
         if (curUrl.endsWith(".mp4")) { curUrl = curUrl.removeSuffix(".mp4") + ".mkv"; loadExo(curUrl, 0, true) }
@@ -678,7 +690,11 @@ class FullPlayerActivity : AppCompatActivity() {
     } else quranBox.visibility = View.GONE
 
     showHud()
-    lifecycleScope.launch { curUrl = IptvRepository.resolvePlayableUrl(ch); loadExo(curUrl, SecurityVault.getStreamFormatMode(this@FullPlayerActivity), force) }
+    lifecycleScope.launch {
+      curUrl = IptvRepository.resolvePlayableUrl(ch)
+      val format = if (ch.id in setOf("q_makkah", "q_madinah", "quran_makkah_live", "sunnah_madinah_live")) 2 else SecurityVault.getStreamFormatMode(this@FullPlayerActivity)
+      loadExo(curUrl, format, force)
+    }
   }
 
   private fun toggleHud() { if (hud.visibility == View.VISIBLE) hud.visibility = View.GONE else showHud() }
