@@ -52,7 +52,11 @@ object IptvRepository {
   private const val MAG_UA = "Mozilla/5.0 (QtEmbedded; U; Linux; C) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
 
   fun clearAllCache() {
-    memCache.clear()
+    synchronized(omigaInflight) {
+      memCache.clear()
+      omigaInflight.clear()
+      omigaReport02 = null
+    }
     expiryCache.clear()
     stalkerCache.clear()
     stalkerProfileCache.clear()
@@ -198,7 +202,27 @@ object IptvRepository {
     return if (l.startsWith("/")) "$origin$l" else "$origin/stalker_portal/misc/logos/320/$l"
   }
 
-  private fun fetchStalkerUniversal(pl: PlaylistConfig, mode: ContentMode): List<StreamChannel> {
+  // OMIGA_TIMING_02: only aggregate timings, never store a URL, token or MAC.
+  private class OmigaProbe02 {
+    private var last = android.os.SystemClock.elapsedRealtime()
+    private val parts = StringBuilder()
+    fun mark(label: String) {
+      val now = android.os.SystemClock.elapsedRealtime()
+      parts.append(label).append((now - last) / 100L).append(' ')
+      last = now
+    }
+    fun summary() = parts.toString().trim()
+  }
+
+  @Volatile private var omigaReport02:
+      Pair<java.lang.ref.WeakReference<List<StreamChannel>>, String>? = null
+
+  fun omigaTiming02(items: List<StreamChannel>): String? {
+    val report = omigaReport02 ?: return null
+    return if (report.first.get() === items) report.second else null
+  }
+
+  private fun fetchStalkerUniversal(pl: PlaylistConfig, mode: ContentMode, probe02: OmigaProbe02 = OmigaProbe02()): List<StreamChannel> {
     var sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, false)
     if (sess.token.isEmpty()) sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
     val ep = sess.endpoint; val h = sess.headers; val origin = sess.baseOrigin; val tk = sess.token
@@ -230,6 +254,7 @@ object IptvRepository {
       return out
     }
 
+    probe02.mark("S")
     val genreMap = LinkedHashMap<String, String>()
     try {
       val gArr = parseStalkerArray(httpGet("$ep?type=itv&action=get_genres&token=$tk&JsHttpRequest=1-xml", h, MAG_UA))
@@ -239,9 +264,11 @@ object IptvRepository {
       }
     } catch (_: Exception) {}
 
+    probe02.mark("G")
     val out = ArrayList<StreamChannel>()
     try {
       val rawAll = httpGet("$ep?type=itv&action=get_all_channels&force_ch_link_check=0&token=$tk&JsHttpRequest=1-xml", h, MAG_UA)
+      probe02.mark("D")
       if (rawAll.contains("Authorization failed", true)) {
         sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
       }
@@ -256,6 +283,7 @@ object IptvRepository {
     } catch (_: Exception) {}
 
     // جلب حسب كل باقة أو بالصفحات للبوابات الحديثة المقيدة!
+    probe02.mark("P")
     if (out.isEmpty()) {
       val gTargets = if (genreMap.isNotEmpty()) genreMap.entries.take(15).map { it.key to it.value } else listOf("*" to "Live TV")
       for ((gid, gName) in gTargets) {
@@ -273,6 +301,7 @@ object IptvRepository {
         }
       }
     }
+    probe02.mark("B")
     return out
   }
 
@@ -606,22 +635,40 @@ object IptvRepository {
     if (mode == ContentMode.QURAN) return@withContext QuranLibrary.buildAllQuranStreams()
     val pl = resolveEffectiveVodPlaylist(plInput) ?: return@withContext emptyList()
     val cacheKey = "${pl.id}_${pl.serverUrl}_${pl.macAddress}_${mode.name}"
-    if (!forceRefresh) memCache[cacheKey]?.let { if (it.isNotEmpty()) return@withContext it }
-    val running = if (forceRefresh) null else omigaInflight[cacheKey]?.takeIf { it.isActive }
-    val job = running ?: omigaScope.async(start = CoroutineStart.LAZY) {
-      try {
-        val rawFetched = try {
-          when (pl.type.lowercase()) {
-            "xtream" -> fetchXtream(pl, mode)
-            "stalker" -> fetchStalkerUniversal(pl, mode)
-            else -> fetchM3uStreamed(pl, mode)
+    val job = synchronized(omigaInflight) {
+      if (!forceRefresh) memCache[cacheKey]?.let { if (it.isNotEmpty()) return@withContext it }
+      val running = if (forceRefresh) null else omigaInflight[cacheKey]
+      running ?: omigaScope.async(start = CoroutineStart.LAZY) {
+          val probe02 = OmigaProbe02()
+          val rawFetched = try {
+            when (pl.type.lowercase()) {
+              "xtream" -> fetchXtream(pl, mode)
+              "stalker" -> fetchStalkerUniversal(pl, mode, probe02)
+              else -> fetchM3uStreamed(pl, mode)
+            }
+          } catch (_: Exception) { emptyList() }
+          val fetched = FamilyShield.filterCleanStreams(rawFetched)
+          probe02.mark("F")
+          val thisJob = coroutineContext[kotlinx.coroutines.Job]
+          synchronized(omigaInflight) {
+            if (omigaInflight[cacheKey] === thisJob) {
+              if (fetched.isNotEmpty()) memCache[cacheKey] = fetched
+              if (mode == ContentMode.LIVE && pl.type.equals("stalker", true)) {
+                omigaReport02 = Pair(java.lang.ref.WeakReference<List<StreamChannel>>(fetched), probe02.summary())
+              }
+            }
           }
-        } catch (_: Exception) { emptyList() }
-        val fetched = FamilyShield.filterCleanStreams(rawFetched)
-        if (fetched.isNotEmpty()) memCache[cacheKey] = fetched
-        fetched
-      } finally { omigaInflight.remove(cacheKey) }
-    }.also { omigaInflight[cacheKey] = it; it.start() }
+          fetched
+      }.also { task ->
+        omigaInflight[cacheKey] = task
+        task.invokeOnCompletion {
+          synchronized(omigaInflight) {
+            if (omigaInflight[cacheKey] === task) omigaInflight.remove(cacheKey)
+          }
+        }
+      }
+    }
+    job.start()
     job.await()
   }
 

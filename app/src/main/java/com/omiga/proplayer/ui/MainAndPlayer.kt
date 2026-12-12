@@ -201,6 +201,7 @@ class MainTiviActivity : AppCompatActivity() {
 
     tvHeader.text = if (mode == ContentMode.QURAN) "📖 القرآن الكريم" else "${pl?.name} • ${mode.name}"
     lifecycleScope.launch {
+      val waitStart02 = android.os.SystemClock.elapsedRealtime()
       val fetched = IptvRepository.fetchStreams(pl, mode)
       val (grps, initialSlice) = withContext(Dispatchers.Default) {
         val cnt = LinkedHashMap<String, Int>(256)
@@ -219,6 +220,11 @@ class MainTiviActivity : AppCompatActivity() {
       tvTitle.text = allList.firstOrNull()?.name ?: "لا توجد عناصر"
 
       if (deferStalkerExpiry && !isFinishing) {
+          val wait02 = (android.os.SystemClock.elapsedRealtime() - waitStart02) / 100L
+          val parts02 = IptvRepository.omigaTiming02(fetched) ?: "-"
+          android.widget.Toast.makeText(tvExpiry.context,
+              "TEST02 W$wait02 N${fetched.size}\n$parts02",
+              android.widget.Toast.LENGTH_LONG).show()
           if (fetched.isNotEmpty()) {
               updateExpiryLabel(pl)
           } else {
