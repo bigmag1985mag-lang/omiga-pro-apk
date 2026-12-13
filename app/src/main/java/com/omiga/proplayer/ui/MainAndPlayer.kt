@@ -765,11 +765,23 @@ class FullPlayerActivity : AppCompatActivity() {
   private var request08=0L
   override fun dispatchKeyEvent(event:android.view.KeyEvent):Boolean {
     if(cinema08?.key(event)==true)return true
+    val reading15=spread15
+    if(reading15!=null && hud.visibility!=View.VISIBLE && leftDrawer.visibility!=View.VISIBLE && event.action==android.view.KeyEvent.ACTION_DOWN){
+      when(event.keyCode){
+        android.view.KeyEvent.KEYCODE_DPAD_LEFT,android.view.KeyEvent.KEYCODE_DPAD_RIGHT->{
+          if(event.repeatCount==0)reading15.turn(if(event.keyCode==android.view.KeyEvent.KEYCODE_DPAD_LEFT)1 else -1)
+          return true
+        }
+        android.view.KeyEvent.KEYCODE_MENU->{if(event.repeatCount==0)reading15.turn(0);return true}
+        android.view.KeyEvent.KEYCODE_MEDIA_REWIND->{openLeftDrawer();return true}
+      }
+    }
     return super.dispatchKeyEvent(event)
   }
   private fun stopCinema08(){
     clearLoad14()
     request08++
+    spread15?.close();spread15=null
     cinema08?.close();cinema08=null
   }
 
@@ -781,8 +793,8 @@ class FullPlayerActivity : AppCompatActivity() {
   private lateinit var leftDrawer: View; private lateinit var rvLeftQuick: RecyclerView; private lateinit var tvDrawerTitle: TextView
   private lateinit var tvGrp: TextView; private lateinit var tvClk: TextView; private lateinit var tvCh: TextView; private lateinit var tvBadge: TextView
   private lateinit var tvPos: TextView; private lateinit var tvDur: TextView; private lateinit var sbSeek: SeekBar; private lateinit var btnPlayPause: Button
-  private var surahAyahs: List<AyahPageItem> = emptyList()
-  private var displayedPage = -1; private var haramIdx = 0; private var isVodOrSurah = false
+  private var spread15:Spread15?=null
+  private var haramIdx = 0; private var isVodOrSurah = false
   private val hh = Handler(Looper.getMainLooper())
   private val hideRun = Runnable { hud.visibility = View.GONE }
   private val hideDrawerRun = Runnable { leftDrawer.visibility = View.GONE }
@@ -800,19 +812,12 @@ class FullPlayerActivity : AppCompatActivity() {
             sbSeek.progress = ((pos * 1000L) / dur).toInt().coerceIn(0, 1000)
             sbSeek.secondaryProgress = ((p.bufferedPosition * 1000L) / dur).toInt().coerceIn(0, 1000)
           }
-          if (quranBox.visibility == View.VISIBLE && surahAyahs.isNotEmpty()) {
-            val it = surahAyahs[((pos.toDouble() / dur.toDouble()) * surahAyahs.size).toInt().coerceIn(0, surahAyahs.lastIndex)]
-            tvQuranAyah.text = TajweedFormatter.colorizeAyah(it.text)
-            if (it.page != displayedPage) {
-              displayedPage = it.page; tvMushafBadge.text = "📖 مصحف التجويد الملون • صفحة $displayedPage"
-              Glide.with(this@FullPlayerActivity).load(QuranLibrary.getMushafPageImageUrl(displayedPage)).format(DecodeFormat.PREFER_ARGB_8888).override(Target.SIZE_ORIGINAL).into(ivMushafPage)
-            }
-          }
+          spread15?.tick(pos,dur)
         }
         if (hud.visibility == View.VISIBLE) btnPlayPause.text = if (p.isPlaying) "⏸" else "▶"
       }
       cinema08?.tick()
-      hh.postDelayed(this, 1000L)
+      hh.postDelayed(this, if(spread15!=null)180L else 1000L)
     }
   }
 
@@ -1036,13 +1041,10 @@ class FullPlayerActivity : AppCompatActivity() {
     liveOsdBar.visibility = if (isVodOrSurah) View.GONE else View.VISIBLE
     netflixOsdBox.visibility = if (isVodOrSurah) View.VISIBLE else View.GONE
 
-    if (ch.surahNumber > 0) {
-      quranBox.visibility = View.VISIBLE; tvQuranTitle.text = ch.name.substringBefore(" ("); tvQuranSub.text = "${ch.groupName} • مصحف التجويد الملون"
-      val spg = QuranLibrary.SURAH_START_PAGE[(ch.surahNumber - 1).coerceIn(0, 113)]; displayedPage = spg
-      tvMushafBadge.text = "📖 أحمر: مد | أخضر: غنة | أزرق: قلقلة • صفحة $spg"
-      Glide.with(this).load(QuranLibrary.getMushafPageImageUrl(spg)).format(DecodeFormat.PREFER_ARGB_8888).override(Target.SIZE_ORIGINAL).into(ivMushafPage)
-      tvQuranAyah.text = TajweedFormatter.colorizeAyah("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ﴿1﴾")
-      surahAyahs = emptyList(); lifecycleScope.launch { surahAyahs = IptvRepository.fetchSurahAyahsWithPages(ch.surahNumber) }
+    if (ch.surahNumber in 1..114) {
+      player?.pause()
+      quranBox.visibility=View.VISIBLE
+      spread15=Spread15(this,quranBox as android.widget.LinearLayout,ch)
     } else quranBox.visibility = View.GONE
 
     showHud()
@@ -1058,6 +1060,12 @@ class FullPlayerActivity : AppCompatActivity() {
         }
       val resolved08=pair14.first
       if(serial08!=request08 || isFinishing || isDestroyed)return@launch
+      val reader15=spread15
+      if(reader15!=null){
+        reader15.match(resolved08)
+        reader15.beforeAudio()
+        if(serial08!=request08 || spread15!==reader15 || isFinishing || isDestroyed)return@launch
+      }
       curUrl=resolved08
       IptvRepository.accept14(pair14.second)
       if(cinema08!=null){
@@ -1067,7 +1075,7 @@ class FullPlayerActivity : AppCompatActivity() {
         }
       }
       val format = if (ch.id in setOf("q_makkah", "q_madinah", "quran_makkah_live", "sunnah_madinah_live")) 2 else SecurityVault.getStreamFormatMode(this@FullPlayerActivity)
-      loadExo(curUrl, format, force)
+      loadExo(curUrl, if(reader15!=null)0 else format, force)
       cinema08?.ready()
     }
   }
@@ -1230,4 +1238,271 @@ private object Opening14 {
     }
     return IptvRepository.resolveStart14(ch)
   }
+}
+
+// Q15: current 604-page Hafs player. Never apply this index to Warsh.
+private object Index15 {
+  // Page boundaries and surah counts: api.alquran.cloud/v1/meta
+  val starts=intArrayOf(1001,2001,2006,2017,2025,2030,2038,2049,2058,2062,2070,2077,2084,2089,2094,2102,2106,2113,2120,2127,2135,2142,2146,2154,2164,2170,2177,2182,2187,2191,2197,2203,2211,2216,2220,2225,2231,2234,2238,2246,2249,2253,2257,2260,2265,2270,2275,2282,2283,3001,3010,3016,3023,3030,3038,3046,3053,3062,3071,3078,3084,3092,3101,3109,3116,3122,3133,3141,3149,3154,3158,3166,3174,3181,3187,3195,4001,4007,4012,4015,4020,4024,4027,4034,4038,4045,4052,4060,4066,4075,4080,4087,4092,4095,4102,4106,4114,4122,4128,4135,4141,4148,4155,4163,4171,4176,5003,5006,5010,5014,5018,5024,5032,5037,5042,5046,5051,5058,5065,5071,5077,5083,5090,5096,5104,5109,5114,6001,6009,6019,6028,6036,6045,6053,6060,6069,6074,6082,6091,6095,6102,6111,6119,6125,6132,6138,6143,6147,6152,6158,7001,7012,7023,7031,7038,7044,7052,7058,7068,7074,7082,7088,7096,7105,7121,7131,7138,7144,7150,7156,7160,7164,7171,7179,7188,7196,8001,8009,8017,8026,8034,8041,8046,8053,8062,8070,9001,9007,9014,9021,9027,9032,9037,9041,9048,9055,9062,9069,9073,9080,9087,9094,9100,9107,9112,9118,9123,10001,10007,10015,10021,10026,10034,10043,10054,10062,10071,10079,10089,10098,10107,11006,11013,11020,11029,11038,11046,11054,11063,11072,11082,11089,11098,11109,11118,12005,12015,12023,12031,12038,12044,12053,12064,12070,12079,12087,12096,12104,13001,13006,13014,13019,13029,13035,13043,14006,14011,14019,14025,14034,14043,15001,15016,15032,15052,15071,15091,16007,16015,16027,16035,16043,16055,16065,16073,16080,16088,16094,16103,16111,16119,17001,17008,17018,17028,17039,17050,17059,17067,17076,17087,17097,17105,18005,18016,18021,18028,18035,18046,18054,18062,18075,18084,18098,19001,19012,19026,19039,19052,19065,19077,19096,20013,20038,20052,20065,20077,20088,20099,20114,20126,21001,21011,21025,21036,21045,21058,21073,21082,21091,21102,22001,22006,22016,22024,22031,22039,22047,22056,22065,22073,23001,23018,23028,23043,23060,23075,23090,23105,24001,24011,24021,24028,24032,24037,24044,24054,24059,24062,25003,25012,25021,25033,25044,25056,25068,26001,26020,26040,26061,26084,26112,26137,26160,26184,26207,27001,27014,27023,27036,27045,27056,27064,27077,27089,28006,28014,28022,28029,28036,28044,28051,28060,28071,28078,28085,29007,29015,29024,29031,29039,29046,29053,29064,30006,30016,30025,30033,30042,30051,31001,31012,31020,31029,32001,32012,32021,33001,33007,33016,33023,33031,33036,33044,33051,33055,33063,34001,34008,34015,34023,34032,34040,34049,35004,35012,35019,35031,35039,35045,36013,36028,36041,36055,36071,37001,37025,37052,37077,37103,37127,37154,38001,38017,38027,38043,38062,38084,39006,39011,39022,39032,39041,39048,39057,39068,39075,40008,40017,40026,40034,40041,40050,40059,40067,40078,41001,41012,41021,41030,41039,41047,42001,42011,42016,42023,42032,42045,42052,43011,43023,43034,43048,43061,43074,44001,44019,44040,45001,45014,45023,45033,46006,46015,46021,46029,47001,47012,47020,47030,48001,48010,48016,48024,48029,49005,49012,50001,50016,50036,51007,51031,51052,52015,52032,53001,53027,53045,54007,54028,54050,55017,55041,55068,56017,56051,56077,57004,57012,57019,57025,58001,58007,58012,58022,59004,59010,59017,60001,60006,60012,61006,62001,62009,63005,64001,64010,65001,65006,66001,66008,67001,67013,67027,68016,68043,69009,69035,70011,70040,71011,72001,72014,73001,73020,74018,74048,75020,76006,76026,77020,78001,78031,79016,80001,81001,82001,83007,83035,85001,86001,87016,89001,89024,91001,92015,95001,97001,98008,100010,103001,106001,109001,112001)
+  val counts=intArrayOf(7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6)
+  fun page(s:Int,a:Int):Int { val k=starts.binarySearch(1000*s+a);return if(k>=0)k+1 else -k-1 }
+  // Exact recording folders, not reciter name matches: MP3Quran v3 ayat_timing/reads
+  val recordings=mapOf(
+    "/audio/ibrahim-akhdar/r1/" to 1,
+    "/audio/ibrahim-asiri/r1/" to 3,
+    "/audio/abubakr-shatri/r1/" to 4,
+    "/audio/ahmad-ajmi/r1/" to 5,
+    "/audio/ahmad-hawashi/r1/" to 6,
+    "/audio/ahmad-saber/r1/" to 8,
+    "/audio/ahmad-naina/r1/" to 9,
+    "/audio/akram-alaqmi/r1/" to 10,
+    "/audio/idrees-abkar/r1/" to 12,
+    "/audio/zain-ahmad/r1/" to 13,
+    "/audio/tawfeeq-sayegh/r1/" to 17,
+    "/audio/khalid-jalil/r1/" to 20,
+    "/audio/khalid-qahtani/r1/" to 21,
+    "/audio/khalid-abdulkafi/r1/" to 22,
+    "/audio/khalifa-tunaiji/r1/" to 24,
+    "/audio/dawood-hamza/r1/" to 25,
+    "/audio/saad-ghamdi/r1/" to 30,
+    "/audio/saud-shuraim/r1/" to 31,
+    "/audio/sahl-yassin/r1/" to 32,
+    "/audio/zaki-daghistani/r1/" to 33,
+    "/audio/shirzad-taher/r1/" to 38,
+    "/audio/saber-abdulhakam/r1/" to 39,
+    "/audio/saleh-sahood/r1/" to 40,
+    "/audio/saleh-habdan/r1/" to 42,
+    "/audio/salah-budair/r1/" to 43,
+    "/audio/salah-hashim/r1/" to 44,
+    "/audio/salah-bukhatir/r1/" to 46,
+    "/audio/adel-rayyan/r1/" to 48,
+    "/audio/abdulbari-thubaiti/r1/" to 49,
+    "/audio/abdulbari-muhammad/r1/" to 50,
+    "/audio/abdulbasit-abdulsamad/r1/" to 51,
+    "/audio/abdulbasit-abdulsamad/r3/" to 53,
+    "/audio/abdulrahman-sudais/r1/" to 54,
+    "/audio/abdulaziz-ahmad/r1/" to 55,
+    "/audio/abdulaziz-zahrani/r1/" to 56,
+    "/audio/abdullah-buaijan/r1/" to 58,
+    "/audio/abdullah-matrood/r1/" to 59,
+    "/audio/abdullah-basfar/r1/" to 60,
+    "/audio/abdullah-khayyat/r1/" to 61,
+    "/audio/abdullah-juhani/r1/" to 62,
+    "/audio/abdulmohsen-harthi/r1/" to 66,
+    "/audio/abdulmohsen-qasim/r1/" to 67,
+    "/audio/abdulmohsen-obaikan/r1/" to 69,
+    "/audio/abdulhadi-kanakeri/r1/" to 70,
+    "/audio/abdulwadood-haneef/r1/" to 71,
+    "/audio/abdulwali-arkani/r1/" to 72,
+    "/audio/ali-hudhaifi/r1/" to 74,
+    "/audio/ali-jaber/r1/" to 76,
+    "/audio/ali-souissi/r1/" to 77,
+    "/audio/imad-hafez/r1/" to 78,
+    "/audio/fares-abbad/r1/" to 81,
+    "/audio/nasser-qatami/r1/" to 86,
+    "/audio/nabil-rifai/r1/" to 87,
+    "/audio/neama-hassan/r1/" to 88,
+    "/audio/hani-rifai/r1/" to 89,
+    "/audio/yasser-dosari/r1/" to 92,
+    "/audio/muhammad-tablawi/r1/" to 106,
+    "/audio/muhammad-ayyub/r1/" to 109,
+    "/audio/muhammad-shah/r1/" to 110,
+    "/audio/muhammad-minshawi/r1/" to 112,
+    "/audio/muhammad-abdulkareem/r1/" to 115,
+    "/audio/mahmoud-husary/r1/" to 118,
+    "/audio/mahmoud-husary/r2/" to 119,
+    "/audio/mahmoud-banna/r2/" to 122,
+    "/audio/mishary-alafasy/r1/" to 123,
+    "/audio/maher-muaiqly/r3/" to 133,
+    "/audio/abdulrahman-suwayid/r1/" to 135,
+    "/audio/ahmad-humaid/r1/" to 137,
+    "/audio/majed-zamil/r1/" to 139,
+    "/audio/khalid-mohanna/r1/" to 159,
+    "/audio/jamaan-osaimi/r1/" to 181,
+    "/audio/yousef-ahmad/r1/" to 193,
+    "/audio/muhammad-shareef/r1/" to 198,
+    "/audio/ahmad-tarabulsi/r2/" to 201,
+    "/audio/ahmad-amer/r1/" to 203,
+    "/audio/bandar-baleela/r1/" to 217,
+    "/audio/wadee-yamani/r1/" to 219,
+    "/audio/raad-kurdi/r1/" to 221,
+    "/audio/abdulrahman-oosi/r1/" to 225,
+    "/audio/muhammad-khalil/r1/" to 229,
+    "/audio/ibrahim-dosari/r2/" to 232,
+    "/audio/abdulrahman-majed/r1/" to 236,
+    "/audio/abdullah-mousa/r1/" to 243,
+    "/audio/abdullah-khalaf/r1/" to 244,
+    "/audio/mansour-salimi/r1/" to 245,
+    "/audio/muhammad-bukhait/r1/" to 250,
+    "/audio/ahmad-shaheen/r1/" to 256,
+    "/audio/abdulrasheed-sufi/r3/" to 258,
+    "/audio/ahmad-nufais/r1/" to 259,
+    "/audio/ahmad-deeban/r1/" to 265,
+    "/audio/peshawa-kurdi/r1/" to 268,
+    "/audio/haitham-dukhain/r1/" to 273,
+    "/audio/abdulaziz-turki/r1/" to 282,
+    "/audio/mustafa-ismail/r2/" to 288,
+    "/audio/ahmad-masarawi/r1/" to 289,
+    "/audio/sayed-hashemi/r1/" to 294,
+    "/audio/khalid-mohammadi/r1/" to 295,
+    "/audio/hassan-saleh/r1/" to 299,
+    "/audio/saleh-shamrani/r1/" to 300,
+    "/audio/issa-sanankoua/r1/" to 303,
+    "/audio/anas-emadi/r1/" to 314,
+    "/audio/muhammad-burhaji/r1/" to 340,
+    "/audio/hassan-daghriri/r1/" to 10905,
+    "/audio/ayman-rushdi-swaid/r1/" to 10925
+  )
+  val http=okhttp3.OkHttpClient.Builder().callTimeout(7,java.util.concurrent.TimeUnit.SECONDS)
+    .followRedirects(false).followSslRedirects(false).build()
+  val images=android.util.LruCache<Int,android.graphics.Bitmap>(4)
+  val tracks=android.util.LruCache<Int,Track>(12)
+  class Track(val times:LongArray,val end:Long){
+    fun index(pos:Long):Int{val n=times.binarySearch(pos);return if(n>=0)n else -n-2}
+  }
+  fun parse(raw:String,s:Int):Track? {
+    val arr=org.json.JSONArray(raw);val times=LongArray(counts[s-1]);var count=0;var end=0L
+    for(i in 0 until arr.length()){
+      val v=arr.getJSONObject(i);val a=v.getInt("ayah");if(a==0 && count==0)continue
+      val t=v.getLong("start_time");end=v.getLong("end_time")
+      if(a!=count+1 || a>times.size || t<0 || end<=t || (count>0 && times[count-1]>=t))return null
+      times[count++]=t
+    }
+    return if(count==times.size)Track(times,end) else null
+  }
+  fun timing(source:String,s:Int):Track? {
+    val file=s.toString().padStart(3,'0')+".mp3"
+    var uri=java.net.URI(source)
+    for(step in 0..2){
+      val host=uri.host?.lowercase() ?: return null
+      if(uri.userInfo!=null || uri.port !in listOf(-1,443) || uri.query!=null || uri.fragment!=null || !uri.path.endsWith("/"+file))return null
+      if(host=="cdn.mp3quran.net"){
+        val read=recordings[uri.path.removeSuffix(file)] ?: return null
+        val key=read*1000+s;tracks.get(key)?.let{return it}
+        val req=okhttp3.Request.Builder().url("https://www.mp3quran.net/api/v3/ayat_timing?surah=$s&read=$read").build()
+        return http.newCall(req).execute().use{res->
+          if(!res.isSuccessful)return null
+          val raw=res.body?.string() ?: return null
+          parse(raw,s)?.also{tracks.put(key,it)}
+        }
+      }
+      if(!host.matches(Regex("server[0-9]+[.]mp3quran[.]net")) || !uri.path.matches(Regex("/[a-zA-Z0-9_/-]+/[0-9]{3}[.]mp3")))return null
+      val req=okhttp3.Request.Builder().url("https://"+host+uri.path).head().build()
+      uri=http.newCall(req).execute().use{res->if(!res.isRedirect)return null;uri.resolve(res.header("Location") ?: return null)}
+    }
+    return null
+  }
+  fun image(n:Int):android.graphics.Bitmap? {
+    if(n !in 1..604)return null
+    images.get(n)?.let{return it}
+    val file="page"+n.toString().padStart(3,'0')+".png"
+    for(w in listOf(1024,1260)){
+      if(Thread.currentThread().isInterrupted)return null
+      try{
+        val req=okhttp3.Request.Builder().url("https://android.quran.com/data/width_$w/$file").build()
+        http.newCall(req).execute().use{res->
+          if(res.isSuccessful){
+            val bmp=res.body?.byteStream()?.use{android.graphics.BitmapFactory.decodeStream(it)}
+            if(bmp!=null && bmp.width==w && bmp.height in w..w*3){images.put(n,bmp);return bmp}
+          }
+        }
+      }catch(_:java.io.IOException){}
+    }
+    return null
+  }
+}
+private class Spread15(val ctx:android.app.Activity,val box:android.widget.LinearLayout,val ch:StreamChannel){
+  private val scope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+kotlinx.coroutines.Dispatchers.Main.immediate)
+  private val s=ch.surahNumber
+  private val first=Index15.page(s,1)
+  private val last=Index15.page(s,Index15.counts[s-1])
+  private var right=first.coerceAtMost(603)
+  private var manual=false
+  private var active=-1
+  private var state="جارٍ مطابقة التسجيل"
+  private var track:Index15.Track?=null
+  private var verses=emptyList<AyahPageItem>()
+  private var frame=0
+  private var loading:kotlinx.coroutines.Job?=null
+  private var warm:kotlinx.coroutines.Job?=null
+  private var bad=false
+  private val shown=kotlinx.coroutines.CompletableDeferred<Unit>()
+  private val density=ctx.resources.displayMetrics.density
+  private fun d(n:Int)=(n*density+0.5f).toInt()
+  private fun label(size:Float)=android.widget.TextView(ctx).apply{gravity=17;textSize=size;setTextColor(0xfff4dd9a.toInt());textDirection=android.view.View.TEXT_DIRECTION_RTL}
+  private val head=label(14f)
+  private val line=label(16f).apply{setTextColor(0xfffcf8ea.toInt());maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
+  private val root=android.widget.LinearLayout(ctx).apply{orientation=1;setBackgroundColor(0xff082a25.toInt());setPadding(d(6),0,d(6),0)}
+  private val row=android.widget.LinearLayout(ctx).apply{orientation=0;layoutDirection=android.view.View.LAYOUT_DIRECTION_LTR}
+  private inner class Leaf{
+    val holder=android.widget.FrameLayout(ctx)
+    val pic=android.widget.ImageView(ctx).apply{scaleType=android.widget.ImageView.ScaleType.FIT_CENTER}
+    val note=label(15f).apply{setTextColor(0xff143a30.toInt())}
+    init{
+      holder.setPadding(d(6),d(5),d(6),d(5));holder.addView(pic,-1,-1);holder.addView(note,-1,-1)
+      row.addView(holder,android.widget.LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(d(2),0,d(2),0)})
+    }
+    fun paint(n:Int){holder.background=android.graphics.drawable.GradientDrawable().apply{
+      setColor(0xfffcf4dc.toInt());cornerRadius=d(7).toFloat();setStroke(d(if(n==active)4 else 2),if(n==active)0xffffb828.toInt() else 0xffa4874b.toInt())}}
+    fun prepare(n:Int){pic.setImageDrawable(null);note.text="تحميل الصفحة $n …";paint(n)}
+    fun display(n:Int,b:android.graphics.Bitmap?){
+      pic.setImageBitmap(b);note.text=if(b==null)"تعذّر عرض الصفحة $n\nاضغط على زر القائمة لإعادة المحاولة" else ""
+      if(b==null)bad=true
+    }
+  }
+  private val leftLeaf=Leaf();private val rightLeaf=Leaf()
+  private var lastVerse=-2
+  init{
+    box.removeAllViews();box.setPadding(0,0,0,0);box.addView(root,-1,-1)
+    root.addView(head,-1,d(30));root.addView(row,android.widget.LinearLayout.LayoutParams(-1,0,1f));root.addView(line,-1,d(54))
+    render();status()
+    scope.launch{
+      val v=IptvRepository.fetchSurahAyahsWithPages(s)
+      if(v.size==Index15.counts[s-1] && v.indices.all{v[it].page==Index15.page(s,it+1)}){verses=v;lastVerse=-2}
+    }
+  }
+  private fun status(){
+    head.text="${ch.groupName}  •  ${ch.name}   |   يمين $right   •   يسار ${right+1}   |   "+if(manual)"تقليب يدوي" else state
+    if(manual || lastVerse<0)line.text=if(manual)"الأسهم لتقليب الصفحات  •  زر القائمة للعودة إلى المتابعة" else "الأسهم لتقليب الصفحات عند اختفاء شريط التشغيل  •  القائمة للمتابعة أو إعادة التحميل"
+  }
+  fun match(url:String){
+    scope.launch{
+      val t=try{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){Index15.timing(url,s)}}
+        catch(c:kotlinx.coroutines.CancellationException){throw c}catch(_:Exception){null}
+      track=t;state=if(t==null)"لا يوجد توقيت مطابق • تقليب يدوي" else "التحقق من المدة";status()
+    }
+  }
+  suspend fun beforeAudio(){kotlinx.coroutines.withTimeoutOrNull(3200L){shown.await()}}
+  private fun render(){
+    val tag=++frame;val p=right;bad=false;loading?.cancel();warm?.cancel()
+    rightLeaf.prepare(p);leftLeaf.prepare(p+1);status()
+    loading=scope.launch{
+      kotlinx.coroutines.coroutineScope{
+        for((leaf,n) in listOf(rightLeaf to p,leftLeaf to (p+1)))launch{
+          val b=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){Index15.image(n)}
+          if(frame==tag){leaf.display(n,b);if(n==p && b!=null)shown.complete(Unit)}
+        }
+      }
+      if(frame==tag){shown.complete(Unit);warm=scope.launch(kotlinx.coroutines.Dispatchers.IO){if(p+2<=last){Index15.image(p+2);kotlinx.coroutines.yield();Index15.image(p+3)}}}
+    }
+  }
+  fun turn(delta:Int){
+    if(delta==0){manual=false;lastVerse=-2;if(bad)render();status();return}
+    val n=(right+delta*2).coerceIn(1,603)
+    if(n!=right){manual=true;right=n;render()}
+  }
+  fun tick(pos:Long,dur:Long){
+    if(manual || dur<=0)return
+    val t=track?:return
+    if(kotlin.math.abs(t.end-dur)>maxOf(2500L,minOf(7000L,dur/150))){
+      if(state!="المدة غير مطابقة • تقليب يدوي"){state="المدة غير مطابقة • تقليب يدوي";active=-1;lastVerse=-2;rightLeaf.paint(right);leftLeaf.paint(right+1);status()};return
+    }
+    val i=t.index(pos);if(i==lastVerse)return
+    lastVerse=i;val pg=Index15.page(s,maxOf(1,i+1));active=pg
+    state=if(i<0)"بداية التلاوة" else "الآية ${i+1}  •  ص $pg"
+    if(pg !in right..right+1){right=(first+2*((pg-first)/2)).coerceIn(1,603);render()}
+    rightLeaf.paint(right);leftLeaf.paint(right+1);status()
+    if(i>=0)line.text=verses.getOrNull(i)?.text ?: "${ch.name}  •  الآية ${i+1}"
+  }
+  fun close(){loading?.cancel();warm?.cancel();scope.coroutineContext[kotlinx.coroutines.Job]?.cancel();shown.complete(Unit);box.removeView(root)}
 }
