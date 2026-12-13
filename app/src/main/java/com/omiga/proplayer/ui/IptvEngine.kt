@@ -202,6 +202,83 @@ object IptvRepository {
     return if (l.startsWith("/")) "$origin$l" else "$origin/stalker_portal/misc/logos/320/$l"
   }
 
+  // OMIGA_FAST_03: read the live array without building a full JSON object tree.
+  private fun omigaRows03(r: android.util.JsonReader, groups: Map<String,String>,
+                          origin: String, pl: PlaylistConfig): ArrayList<StreamChannel> {
+    val rows = ArrayList<StreamChannel>(2048)
+    r.beginArray()
+    var pos = 0
+    while (r.hasNext()) {
+      val i = pos++
+      if (r.peek() != android.util.JsonToken.BEGIN_OBJECT) { r.skipValue(); continue }
+      var id: String? = null
+      var number: Int? = null
+      var title: String? = null
+      var genre = ""
+      var logo = ""
+      var cmd = ""
+      var link = ""
+      r.beginObject()
+      while (r.hasNext()) {
+        val key = r.nextName()
+        when (key) {
+          "id", "number", "name", "tv_genre_id", "logo", "cmd", "url" -> {
+            if (r.peek() == android.util.JsonToken.NULL) { r.nextNull(); continue }
+            val value = r.nextString()
+            when (key) {
+              "id" -> id = value
+              "number" -> number = value.toIntOrNull() ?: value.toDoubleOrNull()?.toInt()
+              "name" -> title = value
+              "tv_genre_id" -> genre = value
+              "logo" -> logo = value
+              "cmd" -> cmd = value
+              "url" -> link = value
+              else -> Unit
+            }
+          }
+          else -> r.skipValue()
+        }
+      }
+      r.endObject()
+      val stream = cmd.ifEmpty { link }
+      if (stream.isEmpty()) continue
+      val grp = groups[genre] ?: "General TV"
+      rows.add(StreamChannel(id ?: i.toString(), number ?: (i+1), title ?: "CH ${i+1}",
+          normalizeStalkerLogo(logo,origin), grp, stream, "Live Broadcast HD", grp,
+          isStalkerCmd = true, playlist = pl))
+    }
+    r.endArray()
+    return rows
+  }
+
+  private fun omigaBody03(r: android.util.JsonReader, groups: Map<String,String>,
+                          origin: String, pl: PlaylistConfig, nested: Boolean): ArrayList<StreamChannel>? {
+    if (r.peek() == android.util.JsonToken.BEGIN_ARRAY) return omigaRows03(r, groups, origin, pl)
+    if (r.peek() != android.util.JsonToken.BEGIN_OBJECT) return null
+    r.beginObject()
+    var result: ArrayList<StreamChannel>? = null
+    while (r.hasNext()) {
+      val key = r.nextName()
+      if (key == "data" || key == (if (nested) "channels" else "js")) {
+        if (result != null) return null
+        result = if (nested) omigaRows03(r, groups, origin, pl)
+                 else omigaBody03(r, groups, origin, pl, true) ?: return null
+      } else r.skipValue()
+    }
+    r.endObject()
+    return result
+  }
+
+  private fun omigaRead03(body: String, groups: Map<String,String>, origin: String,
+                          pl: PlaylistConfig): ArrayList<StreamChannel>? {
+    return try {
+      android.util.JsonReader(java.io.StringReader(cleanJsonBody(body))).use { reader ->
+        val rows = omigaBody03(reader, groups, origin, pl, false)
+        if (reader.peek() == android.util.JsonToken.END_DOCUMENT) rows else null
+      }
+    } catch (_: Exception) { null }
+  }
+
   // OMIGA_TIMING_02: only aggregate timings, never store a URL, token or MAC.
   private class OmigaProbe02 {
     private var last = android.os.SystemClock.elapsedRealtime()
@@ -266,24 +343,31 @@ object IptvRepository {
 
     probe02.mark("G")
     val out = ArrayList<StreamChannel>()
+    var fastPath03 = false
     try {
       val rawAll = httpGet("$ep?type=itv&action=get_all_channels&force_ch_link_check=0&token=$tk&JsHttpRequest=1-xml", h, MAG_UA)
       probe02.mark("D")
       if (rawAll.contains("Authorization failed", true)) {
         sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
       }
-      val data = parseStalkerArray(rawAll)
-      for (i in 0 until data.length()) {
-        val c = data.getJSONObject(i)
-        val grp = genreMap[c.optString("tv_genre_id")] ?: "General TV"
-        val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
-        val logo = normalizeStalkerLogo(c.optString("logo"), origin)
-        if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "$i"), c.optInt("number", i + 1), c.optString("name", "CH ${i + 1}"), logo, grp, cmd, "Live Broadcast HD", grp, isStalkerCmd = true, playlist = pl))
+      val rows03 = omigaRead03(rawAll, genreMap, origin, pl)
+      if (rows03 != null) {
+        out.addAll(rows03)
+        fastPath03 = true
+      } else {
+        val data = parseStalkerArray(rawAll)
+        for (i in 0 until data.length()) {
+          val c = data.getJSONObject(i)
+          val grp = genreMap[c.optString("tv_genre_id")] ?: "General TV"
+          val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
+          val logo = normalizeStalkerLogo(c.optString("logo"), origin)
+          if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "$i"), c.optInt("number", i + 1), c.optString("name", "CH ${i + 1}"), logo, grp, cmd, "Live Broadcast HD", grp, isStalkerCmd = true, playlist = pl))
+        }
       }
     } catch (_: Exception) {}
 
     // جلب حسب كل باقة أو بالصفحات للبوابات الحديثة المقيدة!
-    probe02.mark("P")
+    probe02.mark(if (fastPath03) "P" else "L")
     if (out.isEmpty()) {
       val gTargets = if (genreMap.isNotEmpty()) genreMap.entries.take(15).map { it.key to it.value } else listOf("*" to "Live TV")
       for ((gid, gName) in gTargets) {

@@ -526,7 +526,17 @@ object FamilyShield {
     return ADULT_REGEX.containsMatchIn(name) || ADULT_REGEX.containsMatchIn(group)
   }
   fun filterCleanStreams(list: List<StreamChannel>): List<StreamChannel> {
-    return list.filterNot { isAdultContent(it.name, it.groupName) }
+    if (list.isEmpty()) return list
+    val byGroup03 = HashMap<String, Boolean>()
+    val check03 = ADULT_REGEX.toPattern().matcher("")
+    val result03 = ArrayList<StreamChannel>(list.size)
+    for (item03 in list) {
+      val blocked03 = byGroup03.getOrPut(item03.groupName) {
+        check03.reset(item03.groupName).find()
+      }
+      if (!blocked03 && !check03.reset(item03.name).find()) result03.add(item03)
+    }
+    return result03
   }
 }
 

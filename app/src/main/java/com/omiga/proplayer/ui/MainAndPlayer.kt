@@ -223,7 +223,7 @@ class MainTiviActivity : AppCompatActivity() {
           val wait02 = (android.os.SystemClock.elapsedRealtime() - waitStart02) / 100L
           val parts02 = IptvRepository.omigaTiming02(fetched) ?: "-"
           android.widget.Toast.makeText(tvExpiry.context,
-              "TEST02 W$wait02 N${fetched.size}\n$parts02",
+              "TEST03 W$wait02 N${fetched.size}\n$parts02",
               android.widget.Toast.LENGTH_LONG).show()
           if (fetched.isNotEmpty()) {
               updateExpiryLabel(pl)
