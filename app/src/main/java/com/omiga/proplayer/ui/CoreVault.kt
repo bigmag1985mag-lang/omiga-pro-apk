@@ -377,6 +377,16 @@ object SecurityVault {
 class GroupAdapter(private var items: List<CategoryGroup>, private val onSelect: (CategoryGroup) -> Unit) : RecyclerView.Adapter<GroupAdapter.VH>() {
   private var sel = 0
   fun submit(n: List<CategoryGroup>) { items = n; sel = 0; notifyDataSetChanged() }
+  fun progress14(n:List<CategoryGroup>,choice:String?){
+    val old14=items
+    val prior14=sel
+    val match14=if(choice==null)0 else n.indexOfFirst{it.name==choice}.coerceAtLeast(0)
+    val extend14=n.size>=old14.size && old14.indices.all{old14[it].name==n[it].name}
+    items=n;sel=match14
+    if(!extend14){notifyDataSetChanged();return}
+    if(n.size>old14.size)notifyItemRangeInserted(old14.size,n.size-old14.size)
+    for(i in old14.indices)if(old14[i]!=n[i] || (prior14!=sel && (i==sel || i==prior14)))notifyItemChanged(i)
+  }
   inner class VH(v: View) : RecyclerView.ViewHolder(v) { val n: TextView = v.findViewById(R.id.tvGroupName); val c: TextView = v.findViewById(R.id.tvGroupCount) }
   override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_group, p, false))
   override fun getItemCount() = items.size
@@ -393,6 +403,16 @@ class GroupAdapter(private var items: List<CategoryGroup>, private val onSelect:
 class ChannelEpgAdapter(private var items: List<StreamChannel>, private val onClick: (StreamChannel, Int) -> Unit, private val onLong: (StreamChannel) -> Unit) : RecyclerView.Adapter<ChannelEpgAdapter.VH>() {
   private var activePos = -1
   fun submit(n: List<StreamChannel>, selectedIdx: Int = -1) { items = n; activePos = selectedIdx; notifyDataSetChanged() }
+  fun progress14(n:List<StreamChannel>, idx14:Int){
+    val old14=items
+    val oldN14=old14.size
+    val prefix14=n.size>=oldN14 && old14.indices.all{old14[it]===n[it]}
+    items=n
+    val before14=activePos;activePos=idx14
+    if(!prefix14){notifyDataSetChanged();return}
+    if(n.size>oldN14)notifyItemRangeInserted(oldN14,n.size-oldN14)
+    if(before14!=idx14){if(before14 in 0 until oldN14)notifyItemChanged(before14);if(idx14 in 0 until oldN14)notifyItemChanged(idx14)}
+  }
   inner class VH(v: View) : RecyclerView.ViewHolder(v) { val num: TextView = v.findViewById(R.id.tvChNum); val logo: ImageView = v.findViewById(R.id.ivChLogo); val name: TextView = v.findViewById(R.id.tvChName) }
   override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_channel_epg, p, false))
   override fun getItemCount() = items.size
@@ -421,6 +441,14 @@ class ChannelEpgAdapter(private var items: List<StreamChannel>, private val onCl
 
 class PosterGridAdapter(private var items: List<StreamChannel>, private val onClick: (StreamChannel, Int) -> Unit, private val onLong: (StreamChannel) -> Unit) : RecyclerView.Adapter<PosterGridAdapter.VH>() {
   fun submit(n: List<StreamChannel>) { items = n; notifyDataSetChanged() }
+  fun progress14(n:List<StreamChannel>, idx14:Int){
+    val old14=items
+    val oldN14=old14.size
+    val prefix14=n.size>=oldN14 && old14.indices.all{old14[it]===n[it]}
+    items=n
+    if(!prefix14){notifyDataSetChanged();return}
+    if(n.size>oldN14)notifyItemRangeInserted(oldN14,n.size-oldN14)
+  }
   inner class VH(v: View) : RecyclerView.ViewHolder(v) { val img: ImageView = v.findViewById(R.id.ivPosterImg); val t: TextView = v.findViewById(R.id.tvPosterTitle); val s: TextView = v.findViewById(R.id.tvPosterSub) }
   override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_poster, p, false))
   override fun getItemCount() = items.size

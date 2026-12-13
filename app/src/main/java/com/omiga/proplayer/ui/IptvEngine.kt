@@ -51,7 +51,9 @@ object IptvRepository {
 
   private const val MAG_UA = "Mozilla/5.0 (QtEmbedded; U; Linux; C) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
 
-  // Single early snapshot, valid only for the identical fetch task. Never saved to disk.
+  // Progressive snapshots, valid only for the identical fetch task. Never saved to disk.
+  private fun step14(n:Int):Boolean = n==8 || n==24 || n==128 || n==512 || n==1500 ||
+      (n>=2500 && n%2500==0 && n<=50000) || (n>50000 && n%10000==0)
   private val previews10=java.util.concurrent.ConcurrentHashMap<kotlinx.coroutines.Job,List<StreamChannel>>()
   private fun readLive09(url09:String,ua09:String,cat09:Thread,keys09:Set<String>,
       emit09:(List<StreamChannel>)->Unit, row09:(JSONObject,Int)->StreamChannel): List<StreamChannel> {
@@ -69,7 +71,7 @@ object IptvRepository {
       val waiting09=ArrayList<JSONObject>()
       fun accept09(v09:JSONObject){
         rows09.add(row09(v09,rows09.size))
-        if(rows09.size==24 || rows09.size==128 || rows09.size==512)emit09(rows09)
+        if(step14(rows09.size))emit09(rows09)
       }
       fun drain09(){
         if(waiting09.isNotEmpty()){
@@ -305,7 +307,7 @@ object IptvRepository {
       rows.add(StreamChannel(id ?: i.toString(), number ?: (i+1), title ?: "CH ${i+1}",
           normalizeStalkerLogo(logo,origin), grp, stream, "Live Broadcast HD", grp,
           isStalkerCmd = true, playlist = pl))
-      if(rows.size==24 || rows.size==128 || rows.size==512)emit10(rows)
+      if(step14(rows.size))emit10(rows)
     }
     r.endArray()
     return rows
@@ -456,7 +458,7 @@ object IptvRepository {
             val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
             val logo = normalizeStalkerLogo(c.optString("logo"), origin)
             if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "$i"), c.optInt("number", i + 1), c.optString("name", "CH ${i + 1}"), logo, grp, cmd, "Live Broadcast HD", grp, isStalkerCmd = true, playlist = pl))
-              if(out.size==24 || out.size==128 || out.size==512)emit10(out)
+              if(step14(out.size))emit10(out)
           }
         }
       }
@@ -520,23 +522,31 @@ object IptvRepository {
     } catch (_: Exception) { emptyList() }
   }
 
-  suspend fun resolvePlayableUrl(ch: StreamChannel): String = withContext(Dispatchers.IO) {
-    lastPlaybackHeaders = emptyMap()
+  fun accept14(headers14:Map<String,String>){lastPlaybackHeaders=headers14}
+  suspend fun resolvePlayableUrl(ch: StreamChannel): String {
+    val pair14=resolveStart14(ch)
+    lastPlaybackHeaders=pair14.second
+    return pair14.first
+  }
+  suspend fun resolveStart14(ch:StreamChannel):Pair<String,Map<String,String>> = withContext(Dispatchers.IO){
+    var localHeaders14:Map<String,String> = emptyMap()
+    val value14=run address14@{
+    localHeaders14 = emptyMap()
     if (ch.id == "q_makkah" || ch.id == "quran_makkah_live") {
-      return@withContext QuranLibrary.MAKKAH_URLS.first()
+      return@address14 QuranLibrary.MAKKAH_URLS.first()
     }
     if (ch.id == "q_madinah" || ch.id == "sunnah_madinah_live") {
-      return@withContext QuranLibrary.MADINAH_URLS.first()
+      return@address14 QuranLibrary.MADINAH_URLS.first()
     }
-    val pl = ch.playlist ?: return@withContext ch.streamUrl
+    val pl = ch.playlist ?: return@address14 ch.streamUrl
     try {
       if (ch.isStalkerCmd) {
         var sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, false)
-        lastPlaybackHeaders = mapOf("User-Agent" to MAG_UA, "Cookie" to (sess.headers["Cookie"] ?: ""))
+        localHeaders14 = mapOf("User-Agent" to MAG_UA, "Cookie" to (sess.headers["Cookie"] ?: ""))
         var rawCmd = ch.streamUrl.trim()
 
         if (rawCmd.startsWith("http", true) && !rawCmd.contains("localhost") && !rawCmd.contains("127.0.0.1") && !rawCmd.contains("/ch/")) {
-          return@withContext rawCmd
+          return@address14 rawCmd
         }
 
         val isVod = ch.epgNow.contains("VOD", true)
@@ -544,7 +554,7 @@ object IptvRepository {
         var res = cleanJsonBody(httpGet("${sess.endpoint}?type=$t&action=create_link&cmd=${URLEncoder.encode(rawCmd, "UTF-8")}&series=&forced_storage=undefined&disable_ad=0&download=0&force_ch_link_check=0&token=${sess.token}&JsHttpRequest=1-xml", sess.headers, MAG_UA))
         if (res.contains("Authorization failed", true) || !res.contains("cmd")) {
           sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
-          lastPlaybackHeaders = mapOf("User-Agent" to MAG_UA, "Cookie" to (sess.headers["Cookie"] ?: ""))
+          localHeaders14 = mapOf("User-Agent" to MAG_UA, "Cookie" to (sess.headers["Cookie"] ?: ""))
           res = cleanJsonBody(httpGet("${sess.endpoint}?type=$t&action=create_link&cmd=${URLEncoder.encode(rawCmd, "UTF-8")}&token=${sess.token}&JsHttpRequest=1-xml", sess.headers, MAG_UA))
         }
         var lnk = JSONObject(res).optJSONObject("js")?.optString("cmd", rawCmd) ?: rawCmd
@@ -554,11 +564,13 @@ object IptvRepository {
         if (lnk.contains("://localhost")) lnk = lnk.replace("http://localhost", sess.baseOrigin).replace("https://localhost", sess.baseOrigin)
         val rawHttp = Regex("https?://\\S+").find(rawCmd)?.value
         val emptyStream = Regex("[?&]stream=(&|\$)").containsMatchIn(lnk)
-        if (rawHttp != null && (emptyStream || !lnk.startsWith("http", true))) return@withContext rawHttp
-        return@withContext lnk
+        if (rawHttp != null && (emptyStream || !lnk.startsWith("http", true))) return@address14 rawHttp
+        return@address14 lnk
       }
     } catch (_: Exception) {}
     Regex("https?://\\S+").find(ch.streamUrl)?.value ?: ch.streamUrl
+    }
+    Pair(value14,localHeaders14)
   }
 
   // =========================================================================
@@ -812,7 +824,7 @@ object IptvRepository {
   }
 
   // OMIGA-TURBO-V35: in-flight de-dup + background prefetch during intro/home
-  suspend fun fetchStreams(plInput: PlaylistConfig?, mode: ContentMode, forceRefresh: Boolean = false, preview09: ((List<StreamChannel>)->Unit)? = null): List<StreamChannel> = withContext(Dispatchers.IO) {
+  suspend fun fetchStreams(plInput: PlaylistConfig?, mode: ContentMode, forceRefresh: Boolean = false, preview09: (suspend (List<StreamChannel>)->Unit)? = null): List<StreamChannel> = withContext(Dispatchers.IO) {
     if (mode == ContentMode.QURAN) return@withContext QuranLibrary.buildAllQuranStreams()
     val pl = resolveEffectiveVodPlaylist(plInput) ?: return@withContext emptyList()
     val cacheKey = "${pl.id}_${pl.serverUrl}_${pl.macAddress}_${mode.name}"
@@ -822,12 +834,24 @@ object IptvRepository {
       running ?: omigaScope.async(start = CoroutineStart.LAZY) {
           val probe02 = OmigaProbe02()
           val owner09=coroutineContext[kotlinx.coroutines.Job]
-          var sent09=false
-          val previewJob09:(List<StreamChannel>)->Unit={ initial09 ->
-            if(!sent09 && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES) && owner09!=null){
-              val clean09=FamilyShield.filterCleanStreams(initial09.toList())
-              if(clean09.isNotEmpty()) synchronized(omigaInflight){
-                if(omigaInflight[cacheKey]===owner09){previews10[owner09]=clean09;sent09=true}
+          var cursor14=0
+          var raw14:List<StreamChannel>?=null
+          val clean14=ArrayList<StreamChannel>()
+          val previewJob09:(List<StreamChannel>)->Unit={ items14 ->
+            if(owner09!=null && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES)){
+              if(raw14!==items14 || items14.size<cursor14){
+                clean14.clear();cursor14=0;raw14=items14
+              }
+              if(items14.size>cursor14){
+                val added14=FamilyShield.filterCleanStreams(items14.subList(cursor14,items14.size).toList())
+                cursor14=items14.size
+                if(added14.isNotEmpty()){
+                  clean14.addAll(added14)
+                  val page14=clean14.toList()
+                  synchronized(omigaInflight){
+                    if(omigaInflight[cacheKey]===owner09)previews10[owner09]=page14
+                  }
+                }
               }
             }
           }
@@ -862,13 +886,15 @@ object IptvRepository {
     }
     job.start()
     if(preview09!=null && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES)){
+      var seen14:List<StreamChannel>?=null
       while(!job.isCompleted){
-        val peek09=previews10[job]
-        if(peek09!=null){
-          withContext(Dispatchers.Main){if(previews10[job]===peek09 && !job.isCompleted)preview09(peek09)}
-          break
-        }
-        kotlinx.coroutines.delay(80L)
+        val peek14=previews10[job]
+        if(peek14!=null && peek14!==seen14){
+          withContext(Dispatchers.Main){
+            if(previews10[job]===peek14 && !job.isCompleted){preview09(peek14);seen14=peek14}
+          }
+          kotlinx.coroutines.delay(240L)
+        }else kotlinx.coroutines.delay(70L)
       }
     }
     job.await()
@@ -1000,7 +1026,7 @@ object IptvRepository {
           val ser = lw.contains("/series/") || OMIGA_SE_RX.containsMatchIn(name)
           val ok = when (mode) { ContentMode.MOVIES -> vod && !ser; ContentMode.SERIES -> ser; else -> !vod && !ser }
           if (ok) out.add(StreamChannel("m_$idx", idx++, name.ifEmpty { "Channel $idx" }, logo, grp, t, if (vod) "Movie" else "Live HD", grp, playlist = pl))
-          if(ok && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES) && (out.size==24 || out.size==128 || out.size==512))firstBatch09(out)
+          if(ok && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES) && (step14(out.size)))firstBatch09(out)
           name = ""
         }
         line = br.readLine()

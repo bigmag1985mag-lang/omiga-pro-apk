@@ -200,7 +200,13 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
     private fun canSeek()=loaded && p.duration>0 && p.isCurrentMediaItemSeekable
     private fun unavailable(){Toast.makeText(a,"التنقل غير متاح حالياً لهذا المصدر",Toast.LENGTH_SHORT).show()}
     private fun go(i:Int){if(i in episodes.indices && !stopped)change(i)}
-    fun ready(){loaded=true;update()}
+    fun resumeEarly14(){
+        if(!stopped && !restored && canSeek()){
+            restored=true;val x=prefs.getLong(key,0L)
+            if(p.currentPosition<4000 && x>=10000 && p.duration-x>15000)p.seekTo(x)
+        }
+    }
+    fun ready(){loaded=true;resumeEarly14();update()}
     fun show(v:View=focus){
         if(stopped)return
         timer=now()+5500;root.visibility=View.VISIBLE;focus=v;if(v.parent===row)lastButton=v;if(!v.requestFocus())v.requestFocusFromTouch();paint(v,true)
@@ -239,10 +245,7 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
     }
     fun tick(){
         if(stopped || !loaded)return
-        if(!restored && p.playbackState==Player.STATE_READY && canSeek()){
-            restored=true;val x=prefs.getLong(key,0L)
-            if(p.currentPosition<4000 && x>=10000 && p.duration-x>15000)p.seekTo(x)
-        }
+        if(p.playbackState==Player.STATE_READY)resumeEarly14()
         if(now()-lastSave>=10000)save()
         if(!a.hasWindowFocus() || popup!=null){timer=now()+5000;cancelNext();return}
         if(p.playbackState==Player.STATE_ENDED && next && !cancelled && prefs.getBoolean("auto",false)){

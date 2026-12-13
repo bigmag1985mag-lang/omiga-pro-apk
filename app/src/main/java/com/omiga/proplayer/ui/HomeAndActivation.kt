@@ -638,8 +638,8 @@ class ActivationActivity : AppCompatActivity() {
       lifecycleScope.launch {
         if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
           Toast.makeText(this@ActivationActivity, "✅ تم استلام التفعيل السحابي بنجاح!", Toast.LENGTH_LONG).show()
-          IptvRepository.prefetchActive(this@ActivationActivity)
-          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java)); finish()
+          val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this@ActivationActivity)
+          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
         } else Toast.makeText(this@ActivationActivity, "بانتظار إرسال الباقة من الموقع...", Toast.LENGTH_SHORT).show()
       }
     }
@@ -654,8 +654,8 @@ class ActivationActivity : AppCompatActivity() {
       SecurityVault.savePlaylists(this, list); SecurityVault.setActiveIndex(this, list.lastIndex)
       IptvRepository.clearAllCache()
       Toast.makeText(this, "✅ تم التفعيل بنجاح!", Toast.LENGTH_SHORT).show()
-      IptvRepository.prefetchActive(this)
-      startActivity(Intent(this, MainTiviActivity::class.java)); finish()
+      val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this)
+      startActivity(Intent(this, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
     }
 
     setTab("qr")
@@ -667,8 +667,8 @@ class ActivationActivity : AppCompatActivity() {
       while (isActive) {
         if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
           Toast.makeText(this@ActivationActivity, "✅ تم تفعيل الجهاز عن بعد بنجاح!", Toast.LENGTH_LONG).show()
-          IptvRepository.prefetchActive(this@ActivationActivity)
-          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java)); finish()
+          val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this@ActivationActivity)
+          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
           break
         }
         delay(900L)
