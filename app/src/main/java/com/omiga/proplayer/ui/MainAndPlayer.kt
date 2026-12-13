@@ -158,7 +158,15 @@ class MainTiviActivity : AppCompatActivity() {
   }
 
   private fun fav(ch: StreamChannel) = Toast.makeText(this, if (SecurityVault.toggleFavorite(this, ch.streamUrl)) "⭐ أضيفت للمفضلة" else "أزيلت", Toast.LENGTH_SHORT).show()
-  private fun switchMode(m: ContentMode) { mode = m; previewId = null; val p = (m == ContentMode.MOVIES || m == ContentMode.SERIES); liveThreePane.visibility = if (p) View.GONE else View.VISIBLE; rvPosters.visibility = if (p) View.VISIBLE else View.GONE; if (p) { PlayerSession.sharedPlayer?.stop(); PlayerSession.playingUrl = "" }; loadStreams() }
+  private fun switchMode(m: ContentMode) {
+    if(m!=mode){omigaAutoPlayed=false;resumeItem05=null;select09++;pending09=null}
+    if(m==ContentMode.MOVIES || m==ContentMode.SERIES){
+      miniRetry05.stop05(); OmigaViews05.leave(miniView)
+    }else if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+      val current09=InternalHlsTsEngine.obtainSharedPlayer(this)
+      OmigaViews05.show(current09,miniView);miniRetry05.start05(current09)
+    }
+    mode = m; previewId = null; val p = (m == ContentMode.MOVIES || m == ContentMode.SERIES); liveThreePane.visibility = if (p) View.GONE else View.VISIBLE; rvPosters.visibility = if (p) View.VISIBLE else View.GONE; if (p) { PlayerSession.sharedPlayer?.stop(); PlayerSession.playingUrl = "" }; loadStreams() }
     private var omigaAutoPlayed = false
   private fun autoPlayOnce() {
     if (omigaAutoPlayed || isFinishing || mode != ContentMode.LIVE || curList.isEmpty()) return
@@ -171,7 +179,7 @@ class MainTiviActivity : AppCompatActivity() {
     if (ch.surahNumber > 0) return
     PlayerSession.channelList = curList; PlayerSession.currentIndex = idx
     previewId = ch.id; haramIdx = 0; tvTitle.text = ch.name; tvTime.text = "الآن • ${ch.epgNow}"
-    lifecycleScope.launch { playShared(IptvRepository.resolvePlayableUrl(ch), false) }
+    resolveMini09(ch)
   }
   private fun refreshLists() { h.post { autoPlayOnce() }; PlayerSession.channelList = curList; if (mode == ContentMode.MOVIES || mode == ContentMode.SERIES) posterAdapter.submit(curList) else chAdapter.submit(curList, PlayerSession.currentIndex) }
 
@@ -186,15 +194,32 @@ class MainTiviActivity : AppCompatActivity() {
     }
   }
 
+  private var generation09=0L
+  private var select09=0L
+  private var pending09:StreamChannel?=null
+  private fun resolveMini09(ch:StreamChannel){
+    val serial09=++select09
+    pending09=ch
+    if(openingFull || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return
+    lifecycleScope.launch {
+      val address09=IptvRepository.resolvePlayableUrl(ch)
+      if(serial09!=select09 || previewId!=ch.id || openingFull || isFinishing || isDestroyed ||
+        !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return@launch
+      pending09=null
+      playShared(address09,false)
+    }
+  }
   private fun loadStreams() {
+    val generationNow09=++generation09
+    val modeNow09=mode
+    val started09=android.os.SystemClock.elapsedRealtime()
+    var firstAt09=-1L
+    var early09:List<StreamChannel>?=null
     val pls = SecurityVault.getPlaylists(this); if (mode != ContentMode.QURAN && pls.isEmpty()) { startActivity(Intent(this, ActivationActivity::class.java)); finish(); return }
     val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)] else null
     // OMIGA_V14_PATCH_01
     liveId07 = if(mode == ContentMode.LIVE) pl?.id.orEmpty() else ""
-    val deferStalkerExpiry =
-        mode == ContentMode.LIVE &&
-        pl?.type.equals("stalker", ignoreCase = true)
-
+    val deferStalkerExpiry = mode == ContentMode.LIVE && pl != null
     if (deferStalkerExpiry) {
         ++expiryRequest
         tvExpiry.text = "تحميل القنوات..."
@@ -205,7 +230,18 @@ class MainTiviActivity : AppCompatActivity() {
 
     tvHeader.text = if (mode == ContentMode.QURAN) "📖 القرآن الكريم" else "${pl?.name} • ${mode.name}"
     lifecycleScope.launch {
-      val fetched = IptvRepository.fetchStreams(pl, mode)
+      val fetched = IptvRepository.fetchStreams(pl, modeNow09, preview09 = { batch09 ->
+        if(generationNow09==generation09 && mode==ContentMode.LIVE && !isFinishing && !isDestroyed &&
+          !openingFull && batch09.isNotEmpty() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+          firstAt09=android.os.SystemClock.elapsedRealtime()-started09
+          early09=batch09;curList=batch09;allList=batch09
+          PlayerSession.allFetchedChannels=batch09;PlayerSession.currentIndex=0
+          tvTitle.text=batch09.first().name
+          tvExpiry.text="تحميل بقية القنوات…"
+          refreshLists()
+        }
+      })
+      if(generationNow09!=generation09 || mode!=modeNow09 || isFinishing || isDestroyed)return@launch
       val (grps, initialSlice) = withContext(Dispatchers.Default) {
         val cnt = LinkedHashMap<String, Int>(256)
         for (item in fetched) { val g = item.groupName.ifBlank { "General" }; if (!g.equals("All", true)) cnt[g] = (cnt[g] ?: 0) + 1 }
@@ -217,6 +253,20 @@ class MainTiviActivity : AppCompatActivity() {
       if (deferStalkerExpiry &&
           omigaExpiryTicket != expiryRequest) return@launch
 
+      if(generationNow09!=generation09 || mode!=modeNow09 || isFinishing || isDestroyed)return@launch
+      if(modeNow09==ContentMode.LIVE){
+        val elapsed09=android.os.SystemClock.elapsedRealtime()-started09
+        if(firstAt09<0 && fetched.isNotEmpty())firstAt09=elapsed09
+        if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+          val firstText09=if(firstAt09<0)"--" else "${firstAt09/1000}.${firstAt09%1000/100}"
+          android.widget.Toast.makeText(this@MainTiviActivity,"T09  First ${firstText09}s   Total ${elapsed09/1000}.${elapsed09%1000/100}s   N ${fetched.size}",android.widget.Toast.LENGTH_LONG).show()
+        }
+        if(early09!=null && fetched.isEmpty()){tvExpiry.text="تعذّر إكمال القائمة، أعد التحديث";return@launch}
+        if(early09!=null && openingFull){
+          while(openingFull && !isDestroyed && !isFinishing && generationNow09==generation09)kotlinx.coroutines.delay(300L)
+          if(generationNow09!=generation09 || isFinishing || isDestroyed)return@launch
+        }
+      }
       allList = fetched; PlayerSession.allFetchedChannels = fetched
       grpAdapter.submit(grps); curList = initialSlice; refreshLists()
       findViewById<ImageView>(R.id.ivMiniQuranArt)?.apply { if (mode == ContentMode.QURAN) { setImageResource(R.drawable.quran_custom_logo); visibility = View.VISIBLE } else visibility = View.GONE }
@@ -240,6 +290,7 @@ class MainTiviActivity : AppCompatActivity() {
   }
   private var resumeItem05: androidx.media3.common.MediaItem? = null
   private fun playShared(url: String, force: Boolean = false) {
+    if(openingFull || isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return
     findViewById<ImageView>(R.id.ivMiniQuranArt)?.visibility = View.GONE
     val exo = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)); if (!openingFull && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) OmigaViews05.show(exo, miniView)
     if (!force && PlayerSession.playingUrl == url && exo.playbackState != Player.STATE_IDLE && exo.playbackState != Player.STATE_ENDED) { exo.playWhenReady = true; return }
@@ -252,10 +303,11 @@ class MainTiviActivity : AppCompatActivity() {
     PlayerSession.channelList = curList; PlayerSession.currentIndex = pos
     if (ch.surahNumber > 0 || previewId == ch.id) { goFull(pos); return }
     previewId = ch.id; haramIdx = 0; tvTitle.text = ch.name; tvTime.text = "الآن • ${ch.epgNow}"
-    lifecycleScope.launch { playShared(IptvRepository.resolvePlayableUrl(ch), false) }
+    resolveMini09(ch)
   }
 
   private fun goFull(pos: Int) {
+    select09++;pending09=null
     openingFull = true
     PlayerSession.currentIndex = pos
     startActivity(Intent(this, FullPlayerActivity::class.java).putExtra("omiga.content08",mode.toString()))
@@ -279,14 +331,16 @@ class MainTiviActivity : AppCompatActivity() {
     }
     resumeItem05 = null
     miniRetry05.start05(exo)
+    pending09?.let{if(it.id==previewId)resolveMini09(it)}
     h.removeCallbacks(tick); h.post(tick)
   }
   override fun onPause() {
+    select09++
     miniRetry05.stop05()
     h.removeCallbacks(tick)
     val p = PlayerSession.sharedPlayer
     p?.removeListener(errL)
-    if (!openingFull) {
+    if (!openingFull && miniView.player === p) {
       resumeItem05 = if (p != null && p.playWhenReady && miniView.player === p) p.currentMediaItem else null
       OmigaViews05.leave(miniView)
       p?.pause()
@@ -546,6 +600,26 @@ class MediaDetailActivity : AppCompatActivity() {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class FullPlayerActivity : AppCompatActivity() {
+  private var own09:ExoPlayer?=null
+  private var ownUrl09=""
+  private var playing09:String
+    get()=if(own09!=null)ownUrl09 else PlayerSession.playingUrl
+    set(value){if(own09!=null)ownUrl09=value else PlayerSession.playingUrl=value}
+  private fun player09():ExoPlayer {
+    val ch=PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)
+    val kind09=intent.getStringExtra("omiga.content08").orEmpty()
+    if(ch!=null && !standaloneHaram06 && ch.surahNumber==0 && kind09!="LIVE" && kind09!="QURAN" && !ch.id.startsWith("q_")){
+      val lw=ch.streamUrl.lowercase()
+      if(kind09=="MOVIES" || kind09=="SERIES" || (ch.surahNumber > 0 || lw.endsWith(".mp4") || lw.endsWith(".mkv") || lw.endsWith(".avi") || lw.contains("/movie/") || lw.contains("/series/") || ch.epgNow.contains("VOD", true))){
+        PlayerSession.sharedPlayer?.let { it.pause();it.stop();it.clearMediaItems() }
+        PlayerSession.playingUrl="";ownUrl09=""
+        val fresh09=InternalHlsTsEngine.build4kPlayer(this,false)
+        own09=fresh09
+        return fresh09
+      }
+    }
+    return InternalHlsTsEngine.obtainSharedPlayer(this)
+  }
   private var cinema08:Cinema08?=null
   private var request08=0L
   override fun dispatchKeyEvent(event:android.view.KeyEvent):Boolean {
@@ -749,8 +823,8 @@ class FullPlayerActivity : AppCompatActivity() {
   private fun loadExo(url: String, fmt: Int, force: Boolean) {
     if (standaloneHaram06 && (!showingHaram06 || isFinishing || isDestroyed)) return
     val exo = player ?: return
-    if (!force && PlayerSession.playingUrl == url && exo.playbackState != Player.STATE_IDLE && exo.playbackState != Player.STATE_ENDED) { tvBadge.text = "4K LIVE"; exo.playWhenReady = true; return }
-    PlayerSession.playingUrl = url; val (src, badge) = InternalHlsTsEngine.createSmartSource(this, url, fmt)
+    if (!force && playing09 == url && exo.playbackState != Player.STATE_IDLE && exo.playbackState != Player.STATE_ENDED) { tvBadge.text = "4K LIVE"; exo.playWhenReady = true; return }
+    playing09 = url; val (src, badge) = InternalHlsTsEngine.createSmartSource(this, url, fmt)
     tvBadge.text = badge; exo.setMediaSource(src); exo.prepare(); exo.playWhenReady = true
   }
 
@@ -857,13 +931,16 @@ class FullPlayerActivity : AppCompatActivity() {
     return super.onKeyDown(keyCode, event)
   }
 
-  override fun onStart() { super.onStart(); showingHaram06 = standaloneHaram06; player = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)).also { it.removeListener(errL); it.addListener(errL); OmigaViews05.show(it, pv)
+  override fun onStart() { super.onStart(); showingHaram06 = standaloneHaram06; player = SoundHelper.attach(player09()).also { it.removeListener(errL); it.addListener(errL); if(own09===it)pv.player=it else OmigaViews05.show(it, pv)
       if (standaloneHaram06) {
         quality07 = it.trackSelectionParameters
         it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setMinVideoSize(1280,720).build()
       }
       fullRetry05.start05(it) }; playCur(false); hh.post(progRun) }
-  override fun onStop() { stopCinema08(); super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); closeHaram06(); OmigaViews05.leave(pv); if (!standaloneHaram06 && isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
+  override fun onStop() { stopCinema08(); super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); closeHaram06(); OmigaViews05.leave(pv); val private09=own09
+    if(private09!=null){
+      private09.pause();private09.release();own09=null;ownUrl09="";player=null
+    }else if (!standaloneHaram06 && isVodOrSurah && player===PlayerSession.sharedPlayer) { player?.pause(); PlayerSession.playingUrl = "" } }
 }
 
 // OMIGA_PLAYER_05. All calls come from the main looper. Never hold an Activity globally.

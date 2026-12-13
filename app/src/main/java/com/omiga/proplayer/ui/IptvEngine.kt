@@ -51,11 +51,70 @@ object IptvRepository {
 
   private const val MAG_UA = "Mozilla/5.0 (QtEmbedded; U; Linux; C) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
 
+  // Single early snapshot, valid only for the identical fetch task. Never saved to disk.
+  @Volatile private var first09:Pair<kotlinx.coroutines.Job,List<StreamChannel>>?=null
+  private fun readLive09(url09:String,ua09:String,cat09:Thread,keys09:Set<String>,
+      emit09:(List<StreamChannel>)->Unit, row09:(JSONObject,Int)->StreamChannel): List<StreamChannel> {
+    val req09=Request.Builder().url(url09).header("User-Agent",ua09).header("Accept-Encoding","gzip").build()
+    client.newCall(req09).execute().use { response09 ->
+      val body09=response09.body ?: return emptyList()
+      if(!response09.isSuccessful)return emptyList()
+      val compressed09=response09.header("Content-Encoding","")?.contains("gzip",true)==true
+      fun reader09(s:java.io.InputStream):java.io.BufferedReader {
+        val raw09=if(compressed09)java.util.zip.GZIPInputStream(s,16384) else s
+        return java.io.BufferedReader(java.io.InputStreamReader(raw09,Charsets.UTF_8),16384)
+      }
+      val rows09=ArrayList<StreamChannel>()
+      // Do not stall the streams socket while the separate categories request is pending.
+      val waiting09=ArrayList<JSONObject>()
+      fun accept09(v09:JSONObject){
+        rows09.add(row09(v09,rows09.size))
+        if(rows09.size==64 || rows09.size==512)emit09(rows09)
+      }
+      fun drain09(){
+        if(waiting09.isNotEmpty()){
+          cat09.join()
+          for(v09 in waiting09)accept09(v09)
+          waiting09.clear()
+        }
+      }
+      try {
+        android.util.JsonReader(reader09(body09.source().peek().inputStream())).use { json09 ->
+          json09.isLenient=true;json09.beginArray()
+          while(json09.hasNext()){
+            val obj09=JSONObject();json09.beginObject()
+            while(json09.hasNext()){
+              val k09=json09.nextName()
+              if(k09 !in keys09){json09.skipValue();continue}
+              when(json09.peek()){
+                android.util.JsonToken.STRING,android.util.JsonToken.NUMBER->obj09.put(k09,json09.nextString())
+                android.util.JsonToken.BOOLEAN->obj09.put(k09,json09.nextBoolean())
+                android.util.JsonToken.NULL->json09.nextNull()
+                else->throw IllegalArgumentException("non-scalar")
+              }
+            }
+            json09.endObject()
+            if(cat09.isAlive)waiting09.add(obj09) else {drain09();accept09(obj09)}
+          }
+          json09.endArray();drain09()
+          if(json09.peek()!=android.util.JsonToken.END_DOCUMENT)throw IllegalArgumentException("trailing data")
+        }
+        return rows09
+      }catch(interrupted:InterruptedException){throw interrupted}
+      catch(_:Exception){
+        // Preserve the previous parser on unusual server JSON. No second download.
+        val array09=JSONArray(reader09(body09.byteStream()).use{it.readText()})
+        cat09.join();return (0 until array09.length()).map{row09(array09.getJSONObject(it),it)}
+      }
+    }
+  }
+
   fun clearAllCache() {
     synchronized(omigaInflight) {
       memCache.clear()
       omigaInflight.clear()
       omigaReport02 = null
+      first09 = null
     }
     expiryCache.clear()
     stalkerCache.clear()
@@ -749,7 +808,7 @@ object IptvRepository {
   }
 
   // OMIGA-TURBO-V35: in-flight de-dup + background prefetch during intro/home
-  suspend fun fetchStreams(plInput: PlaylistConfig?, mode: ContentMode, forceRefresh: Boolean = false): List<StreamChannel> = withContext(Dispatchers.IO) {
+  suspend fun fetchStreams(plInput: PlaylistConfig?, mode: ContentMode, forceRefresh: Boolean = false, preview09: ((List<StreamChannel>)->Unit)? = null): List<StreamChannel> = withContext(Dispatchers.IO) {
     if (mode == ContentMode.QURAN) return@withContext QuranLibrary.buildAllQuranStreams()
     val pl = resolveEffectiveVodPlaylist(plInput) ?: return@withContext emptyList()
     val cacheKey = "${pl.id}_${pl.serverUrl}_${pl.macAddress}_${mode.name}"
@@ -758,11 +817,21 @@ object IptvRepository {
       val running = if (forceRefresh) null else omigaInflight[cacheKey]
       running ?: omigaScope.async(start = CoroutineStart.LAZY) {
           val probe02 = OmigaProbe02()
+          val owner09=coroutineContext[kotlinx.coroutines.Job]
+          var sent09=false
+          val previewJob09:(List<StreamChannel>)->Unit={ initial09 ->
+            if(!sent09 && mode==ContentMode.LIVE && owner09!=null){
+              val clean09=FamilyShield.filterCleanStreams(initial09.toList())
+              if(clean09.isNotEmpty()) synchronized(omigaInflight){
+                if(omigaInflight[cacheKey]===owner09){first09=Pair(owner09,clean09);sent09=true}
+              }
+            }
+          }
           val rawFetched = try {
             when (pl.type.lowercase()) {
-              "xtream" -> fetchXtream(pl, mode)
+              "xtream" -> fetchXtream(pl, mode, previewJob09)
               "stalker" -> fetchStalkerUniversal(pl, mode, probe02)
-              else -> fetchM3uStreamed(pl, mode)
+              else -> fetchM3uStreamed(pl, mode, previewJob09)
             }
           } catch (_: Exception) { emptyList() }
           val fetched = FamilyShield.filterCleanStreams(rawFetched)
@@ -782,11 +851,22 @@ object IptvRepository {
         task.invokeOnCompletion {
           synchronized(omigaInflight) {
             if (omigaInflight[cacheKey] === task) omigaInflight.remove(cacheKey)
+            if(first09?.first===task)first09=null
           }
         }
       }
     }
     job.start()
+    if(preview09!=null && mode==ContentMode.LIVE && !pl.type.equals("stalker",true)){
+      while(!job.isCompleted){
+        val peek09=first09
+        if(peek09!=null && peek09.first===job){
+          withContext(Dispatchers.Main){if(first09===peek09 && !job.isCompleted)preview09(peek09.second)}
+          break
+        }
+        kotlinx.coroutines.delay(125L)
+      }
+    }
     job.await()
   }
 
@@ -820,7 +900,7 @@ object IptvRepository {
     return "General"
   }
 
-  private fun fetchXtream(plRaw: PlaylistConfig, mode: ContentMode): List<StreamChannel> {
+  private fun fetchXtream(plRaw: PlaylistConfig, mode: ContentMode, firstBatch09: (List<StreamChannel>)->Unit = {}): List<StreamChannel> {
     val pl = normalizeXtreamPl(plRaw)
     var host = pl.serverUrl.trim(); if (!host.startsWith("http")) host = "http://$host"; host = host.trimEnd('/')
     val u = URLEncoder.encode(pl.username, "UTF-8"); val p = URLEncoder.encode(pl.password, "UTF-8")
@@ -838,6 +918,23 @@ object IptvRepository {
           if (cid.isNotEmpty() && cname.isNotEmpty()) synchronized(cats) { cats[cid] = cname }
         }
       } catch (_: Exception) {}
+    }
+    if(mode==ContentMode.LIVE){
+      catsThread.start()
+      return try {
+        readLive09("$host/player_api.php?username=$u&password=$p&action=$sAct","VLC/3.0.20 LibVLC/3.0.20",catsThread,setOf("category_id","category_name","cover","group_title","name","stream_icon","stream_id"),firstBatch09){o,i->
+      val name = o.optString("name", "Item ${i + 1}")
+      val cid = o.optString("category_id").trim()
+      val directCat = o.optString("category_name", o.optString("group_title", "")).trim()
+      val grp = when {
+        cats[cid]?.isNotBlank() == true -> cats[cid]!!
+        directCat.isNotBlank() -> directCat
+        else -> inferGroupFromName(name)
+      }
+      val logo = o.optString("stream_icon", o.optString("cover", ""))
+        val sid = o.optString("stream_id"); StreamChannel(sid, i + 1, name, logo, grp, "$host/live/${pl.username}/${pl.password}/$sid.ts", "Live Broadcast HD", grp, playlist = pl)
+        }
+      }finally{catsThread.join()}
     }
     var saRef: JSONArray? = null
     val streamsThread = Thread {
@@ -865,10 +962,10 @@ object IptvRepository {
     }
   }
 
-  private fun fetchM3uStreamed(pl: PlaylistConfig, mode: ContentMode): List<StreamChannel> {
+  private fun fetchM3uStreamed(pl: PlaylistConfig, mode: ContentMode, firstBatch09: (List<StreamChannel>)->Unit = {}): List<StreamChannel> {
     val norm = normalizeXtreamPl(pl)
     if (norm.type == "xtream") {
-      val fast = fetchXtream(norm, mode)
+      val fast = try { fetchXtream(norm, mode, firstBatch09) } catch (_: Exception) { emptyList<StreamChannel>() }
       if (fast.isNotEmpty()) return fast
     }
     var rawUrl = pl.serverUrl.trim(); if (!rawUrl.startsWith("http")) rawUrl = "http://$rawUrl"
@@ -895,6 +992,7 @@ object IptvRepository {
           val ser = lw.contains("/series/") || OMIGA_SE_RX.containsMatchIn(name)
           val ok = when (mode) { ContentMode.MOVIES -> vod && !ser; ContentMode.SERIES -> ser; else -> !vod && !ser }
           if (ok) out.add(StreamChannel("m_$idx", idx++, name.ifEmpty { "Channel $idx" }, logo, grp, t, if (vod) "Movie" else "Live HD", grp, playlist = pl))
+          if(ok && mode==ContentMode.LIVE && (out.size==64 || out.size==512))firstBatch09(out)
           name = ""
         }
         line = br.readLine()

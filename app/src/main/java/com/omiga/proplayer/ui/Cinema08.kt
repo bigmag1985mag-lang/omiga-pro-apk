@@ -35,7 +35,40 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
     }
     private val pos=label("00:00",13f);private val duration=label("--:--",13f)
     private val status=label("",13f)
-    private val back=label("←  رجوع",15f)
+    // 24-unit vector icons. The drawing is compact; the remote and touch targets stay large.
+    private inner class Symbol09(var caption09:String):TextView(a){
+        private val ink09=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{
+            strokeCap=android.graphics.Paint.Cap.ROUND;strokeJoin=android.graphics.Paint.Join.ROUND;strokeWidth=1.85f
+        }
+        private val path09=android.graphics.Path()
+        init{contentDescription=caption09;setWillNotDraw(false)}
+        fun icon09(name09:String){if(caption09!=name09){caption09=name09;contentDescription=name09;invalidate()}}
+        override fun onDraw(c:android.graphics.Canvas){
+            val d=dp(22).toFloat();c.save();c.translate((width-d)/2f,(height-d)/2f);c.scale(d/24f,d/24f)
+            val p=ink09;p.color=currentTextColor;p.style=android.graphics.Paint.Style.STROKE
+            fun line(x:Int,y:Int,z:Int,w:Int)=c.drawLine(x.toFloat(),y.toFloat(),z.toFloat(),w.toFloat(),p)
+            fun box(x:Int,y:Int,z:Int,w:Int)=c.drawRoundRect(x.toFloat(),y.toFloat(),z.toFloat(),w.toFloat(),2f,2f,p)
+            fun tri(x:Int,y:Int,z:Int,w:Int,k:Int,l:Int){path09.reset();path09.moveTo(x.toFloat(),y.toFloat());path09.lineTo(z.toFloat(),w.toFloat());path09.lineTo(k.toFloat(),l.toFloat());path09.close();p.style=android.graphics.Paint.Style.FILL;c.drawPath(path09,p);p.style=android.graphics.Paint.Style.STROKE}
+            when(caption09){
+                "رجوع"->{line(3,12,21,12);line(3,12,11,4);line(3,12,11,20)}
+                "تشغيل"->tri(6,3,6,21,21,12)
+                "إيقاف مؤقت"->{p.style=android.graphics.Paint.Style.FILL;box(5,4,10,20);box(14,4,19,20)}
+                "−10 ث","+10 ث"->{if(caption09.startsWith("+"))c.scale(-1f,1f,12f,12f);tri(2,12,11,5,11,19);tri(11,12,21,5,21,19)}
+                "التالية","السابقة"->{if(caption09=="السابقة")c.scale(-1f,1f,12f,12f);tri(4,4,4,20,17,12);p.strokeWidth=3f;line(19,5,19,19);p.strokeWidth=1.85f}
+                "الحلقات"->{box(2,6,19,20);line(6,3,22,3);line(22,3,22,16);tri(9,9,9,17,15,13)}
+                "الصوت"->{line(3,9,3,15);line(3,9,7,9);line(3,15,7,15);line(7,9,12,5);line(7,15,12,19);line(12,5,12,19);c.drawArc(8f,7f,18f,17f,-49f,98f,false,p);c.drawArc(4f,3f,22f,21f,-49f,98f,false,p)}
+                "الترجمة"->{box(2,4,22,20);line(5,12,8,12);line(11,12,19,12);line(5,16,13,16);line(16,16,19,16)}
+                "الجودة"->{box(2,4,22,19);line(7,15,7,13);line(12,15,12,10);line(17,15,17,7)}
+                "السرعة"->{c.drawArc(2f,3f,22f,23f,145f,250f,false,p);line(12,14,17,8);c.drawCircle(12f,14f,1.5f,p)}
+                "أبعاد الصورة"->repeat(4){line(3,9,3,4);line(3,4,8,4);c.rotate(90f,12f,12f)}
+                "شكل الترجمة"->{line(4,5,20,5);line(12,5,12,16);line(8,16,16,16);line(4,20,20,20)}
+                "تشغيل تلقائي"->{box(1,6,23,18);tri(13,8,13,16,19,12);c.drawCircle(6f,12f,2f,p)}
+                else->{c.drawArc(3f,3f,21f,21f,-133f,300f,false,p);line(5,2,5,8);line(5,8,11,8);tri(10,9,10,16,16,12)}
+            }
+            c.restore()
+        }
+    }
+    private val back=Symbol09("رجوع")
     private val play:TextView
     private var focus:View=back
     private var timer=0L;private var lastSave=0L;private var pending=-1L
@@ -58,20 +91,20 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
     }
     private fun wire(v:View){
         v.isFocusable=true;v.isFocusableInTouchMode=true;paint(v,false)
-        v.setOnFocusChangeListener{w,on-> paint(w,on);if(on){if(w.parent===row)lastButton=w;focus=w;timer=now()+5500}}
+        v.setOnFocusChangeListener{w,on-> paint(w,on);if(on){if(w.parent===row)lastButton=w;focus=w;timer=now()+5500;if(loaded)update()}}
     }
     private fun button(text:String, action:()->Unit):TextView{
-        val b=label(text);wire(b);b.setPadding(dp(13),0,dp(13),0);buttons.add(b)
-        row.addView(b,LP(-2,dp(40)).apply{setMargins(dp(4),dp(3),dp(4),dp(3))})
+        val b=Symbol09(text);wire(b);buttons.add(b)
+        row.addView(b,LP(dp(46),dp(44)).apply{setMargins(dp(2),dp(1),dp(2),dp(1))})
         b.setOnClickListener{cancelNext();show(b);action()};return b
     }
     init {
         root.layoutDirection=View.LAYOUT_DIRECTION_LTR
-        root.background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xdd000000.toInt(),0x18000000,0x02000000,0x65000000,0xf9000000.toInt()))
+        root.background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xdd000000.toInt(),0x0c000000,0x00000000,0x37000000,0xf9000000.toInt()))
         root.setOnClickListener{cancelNext();hide()}
         val top=LinearLayout(a);top.gravity=Gravity.CENTER_VERTICAL
         root.addView(top,FP(-1,dp(46),Gravity.TOP).apply{setMargins(dp(22),dp(14),dp(22),0)})
-        wire(back);back.setOnClickListener{a.finish()};top.addView(back,LP(dp(92),dp(38)))
+        wire(back);back.setOnClickListener{a.finish()};top.addView(back,LP(dp(44),dp(42)))
         val name=label(title,18f);name.gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
         top.addView(name,LP(0,-1,1f).apply{setMargins(dp(16),0,dp(12),0)})
         top.addView(View(a).apply{setBackgroundColor(red)},LP(dp(4),dp(25)))
@@ -183,14 +216,14 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
     private fun update(){
         if(!loaded)return
         val x=if(pending>=0)pending else p.currentPosition.coerceAtLeast(0L);val d=p.duration
-        play.text=when{p.playbackState==Player.STATE_ENDED->"إعادة";p.playWhenReady->"Ⅱ  إيقاف مؤقت";else->"▶  تشغيل"}
+        (play as Symbol09).icon09(when{p.playbackState==Player.STATE_ENDED->"إعادة";p.playWhenReady->"إيقاف مؤقت";else->"تشغيل"})
         pos.text=fmt(x);duration.text=if(d>0)fmt(d) else "--:--"
         if(d>0 && !dragging){seek.progress=(x*10000/d).toInt();seek.secondaryProgress=(p.bufferedPosition*10000/d).toInt()}
         status.text=when{
             deadline>0->"الحلقة التالية خلال ${((deadline-now()+999)/1000).coerceAtLeast(0)} ث   •   رجوع للإلغاء"
             pending>=0->"${fmt(x)}   •   اترك السهم للتأكيد"
             d<=0->""
-            else->(if(next && d-x in 1L..60000L)"الحلقة التالية متاحة   •   " else "")+"المتبقي  ${fmt(d-x)}"
+            else->(if(next && d-x in 1L..60000L)"الحلقة التالية متاحة   •   " else "")+(if(focus is Symbol09)"${focus.contentDescription}     •     " else "")+"المتبقي  ${fmt(d-x)}"
         }
     }
     fun tick(){
