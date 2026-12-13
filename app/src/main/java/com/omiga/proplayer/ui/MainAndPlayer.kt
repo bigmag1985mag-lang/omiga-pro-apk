@@ -1392,15 +1392,26 @@ private object Index15 {
     }
     return null
   }
-  fun image(n:Int):android.graphics.Bitmap? {
+  @Volatile private var pageClient15:okhttp3.OkHttpClient?=null
+  @Synchronized private fun pages15(ctx:android.content.Context):okhttp3.OkHttpClient {
+    pageClient15?.let{return it}
+    val builder=http.newBuilder().followRedirects(true).followSslRedirects(false)
+      .callTimeout(10,java.util.concurrent.TimeUnit.SECONDS)
+    try{
+      val dir=java.io.File(ctx.applicationContext.cacheDir,"hafs15png")
+      builder.cache(okhttp3.Cache(dir,48L*1024L*1024L))
+    }catch(_:Exception){}
+    return builder.build().also{pageClient15=it}
+  }
+  fun image(ctx:android.content.Context,n:Int):android.graphics.Bitmap? {
     if(n !in 1..604)return null
     images.get(n)?.let{return it}
     val file="page"+n.toString().padStart(3,'0')+".png"
     for(w in listOf(1024,1260)){
       if(Thread.currentThread().isInterrupted)return null
       try{
-        val req=okhttp3.Request.Builder().url("https://android.quran.com/data/width_$w/$file").build()
-        http.newCall(req).execute().use{res->
+        val req=okhttp3.Request.Builder().url("https://files.quran.app/hafs/madani/width_$w/$file").build()
+        pages15(ctx).newCall(req).execute().use{res->
           if(res.isSuccessful){
             val bmp=res.body?.byteStream()?.use{android.graphics.BitmapFactory.decodeStream(it)}
             if(bmp!=null && bmp.width==w && bmp.height in w..w*3){images.put(n,bmp);return bmp}
@@ -1479,11 +1490,11 @@ private class Spread15(val ctx:android.app.Activity,val box:android.widget.Linea
     loading=scope.launch{
       kotlinx.coroutines.coroutineScope{
         for((leaf,n) in listOf(rightLeaf to p,leftLeaf to (p+1)))launch{
-          val b=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){Index15.image(n)}
+          val b=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){Index15.image(ctx,n)}
           if(frame==tag){leaf.display(n,b);if(n==p && b!=null)shown.complete(Unit)}
         }
       }
-      if(frame==tag){shown.complete(Unit);warm=scope.launch(kotlinx.coroutines.Dispatchers.IO){if(p+2<=last){Index15.image(p+2);kotlinx.coroutines.yield();Index15.image(p+3)}}}
+      if(frame==tag){shown.complete(Unit);warm=scope.launch(kotlinx.coroutines.Dispatchers.IO){if(p+2<=last){Index15.image(ctx,p+2);kotlinx.coroutines.yield();Index15.image(ctx,p+3)}}}
     }
   }
   fun turn(delta:Int){

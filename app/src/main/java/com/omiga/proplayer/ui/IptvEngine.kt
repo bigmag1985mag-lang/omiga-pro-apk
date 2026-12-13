@@ -533,9 +533,11 @@ object IptvRepository {
     val value14=run address14@{
     localHeaders14 = emptyMap()
     if (ch.id == "q_makkah" || ch.id == "quran_makkah_live") {
+      QuranLibrary.MAKKAH_URLS = (listOf("https://win.holol.com/live/quran/playlist.m3u8") + QuranLibrary.MAKKAH_URLS).distinct()
       return@address14 QuranLibrary.MAKKAH_URLS.first()
     }
     if (ch.id == "q_madinah" || ch.id == "sunnah_madinah_live") {
+      QuranLibrary.MADINAH_URLS = (listOf("https://win.holol.com/live/sunnah/playlist.m3u8") + QuranLibrary.MADINAH_URLS).distinct()
       return@address14 QuranLibrary.MADINAH_URLS.first()
     }
     val pl = ch.playlist ?: return@address14 ch.streamUrl
