@@ -178,7 +178,7 @@ class MainTiviActivity : AppCompatActivity() {
     lifecycleScope.launch {
       val expiry = IptvRepository.getPlaylistExpiry(pl)
       if (request == expiryRequest && !isFinishing) {
-        tvExpiry.text = "📅 تاريخ انتهاء التفعيل: ${expiry ?: "غير متاح من المصدر"}"
+        tvExpiry.text = "📅 تاريخ انتهاء التفعيل: ${expiry?.takeUnless { it.isBlank() || it.contains("00-00-0000") || it.contains("0000-00-00") || it.contains("00/00/0000") } ?: "غير متاح من المصدر"}"
       }
     }
   }
@@ -201,7 +201,6 @@ class MainTiviActivity : AppCompatActivity() {
 
     tvHeader.text = if (mode == ContentMode.QURAN) "📖 القرآن الكريم" else "${pl?.name} • ${mode.name}"
     lifecycleScope.launch {
-      val waitStart02 = android.os.SystemClock.elapsedRealtime()
       val fetched = IptvRepository.fetchStreams(pl, mode)
       val (grps, initialSlice) = withContext(Dispatchers.Default) {
         val cnt = LinkedHashMap<String, Int>(256)
@@ -220,11 +219,6 @@ class MainTiviActivity : AppCompatActivity() {
       tvTitle.text = allList.firstOrNull()?.name ?: "لا توجد عناصر"
 
       if (deferStalkerExpiry && !isFinishing) {
-          val wait02 = (android.os.SystemClock.elapsedRealtime() - waitStart02) / 100L
-          val parts02 = IptvRepository.omigaTiming02(fetched) ?: "-"
-          android.widget.Toast.makeText(tvExpiry.context,
-              "TEST04 W$wait02 N${fetched.size}\n$parts02",
-              android.widget.Toast.LENGTH_LONG).show()
           if (fetched.isNotEmpty()) {
               updateExpiryLabel(pl)
           } else {
@@ -235,10 +229,15 @@ class MainTiviActivity : AppCompatActivity() {
     }
   }
 
+  private val miniRetry05 = OmigaRetry05 { p ->
+    mode == ContentMode.LIVE && miniView.player === p && !openingFull &&
+        !isFinishing && PlayerSession.sharedPlayer === p
+  }
+  private var resumeItem05: androidx.media3.common.MediaItem? = null
   private fun playShared(url: String, force: Boolean = false) {
     findViewById<ImageView>(R.id.ivMiniQuranArt)?.visibility = View.GONE
-    val exo = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)); miniView.player = exo
-    if (!force && PlayerSession.playingUrl == url && exo.playbackState != Player.STATE_IDLE) { exo.playWhenReady = true; return }
+    val exo = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)); if (!openingFull && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) OmigaViews05.show(exo, miniView)
+    if (!force && PlayerSession.playingUrl == url && exo.playbackState != Player.STATE_IDLE && exo.playbackState != Player.STATE_ENDED) { exo.playWhenReady = true; return }
     PlayerSession.playingUrl = url; val (src, _) = InternalHlsTsEngine.createSmartSource(this, url, SecurityVault.getStreamFormatMode(this))
     exo.setMediaSource(src); exo.prepare(); exo.playWhenReady = true
   }
@@ -251,9 +250,44 @@ class MainTiviActivity : AppCompatActivity() {
     lifecycleScope.launch { playShared(IptvRepository.resolvePlayableUrl(ch), false) }
   }
 
-  private fun goFull(pos: Int) { openingFull = true; PlayerSession.currentIndex = pos; miniView.player = null; startActivity(Intent(this, FullPlayerActivity::class.java)); overridePendingTransition(0, 0) }
-  override fun onResume() { super.onResume(); openingFull = false; ImmersiveHelper.applyLandscapeFullscreen(this); val exo = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)); exo.removeListener(errL); exo.addListener(errL); if (mode == ContentMode.LIVE || mode == ContentMode.QURAN) miniView.player = exo; h.removeCallbacks(tick); h.post(tick) }
-  override fun onPause() { super.onPause(); h.removeCallbacks(tick); PlayerSession.sharedPlayer?.removeListener(errL); miniView.player = null; if (!openingFull) PlayerSession.sharedPlayer?.pause() }
+  private fun goFull(pos: Int) {
+    openingFull = true
+    PlayerSession.currentIndex = pos
+    startActivity(Intent(this, FullPlayerActivity::class.java))
+    overridePendingTransition(0, 0)
+  }
+  override fun onResume() {
+    super.onResume()
+    val returning05 = openingFull
+    openingFull = false
+    ImmersiveHelper.applyLandscapeFullscreen(this)
+    val exo = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this))
+    exo.removeListener(errL); exo.addListener(errL)
+    if (mode == ContentMode.LIVE || mode == ContentMode.QURAN) {
+      OmigaViews05.show(exo, miniView)
+      if (resumeItem05 != null && exo.currentMediaItem === resumeItem05) exo.playWhenReady = true
+      if (returning05 && mode == ContentMode.LIVE && exo.playWhenReady &&
+          exo.currentMediaItem != null && exo.playerError == null && exo.playbackState == Player.STATE_IDLE) {
+        exo.seekToDefaultPosition()
+        exo.prepare()
+      }
+    }
+    resumeItem05 = null
+    miniRetry05.start05(exo)
+    h.removeCallbacks(tick); h.post(tick)
+  }
+  override fun onPause() {
+    miniRetry05.stop05()
+    h.removeCallbacks(tick)
+    val p = PlayerSession.sharedPlayer
+    p?.removeListener(errL)
+    if (!openingFull) {
+      resumeItem05 = if (p != null && p.playWhenReady && miniView.player === p) p.currentMediaItem else null
+      OmigaViews05.leave(miniView)
+      p?.pause()
+    }
+    super.onPause()
+  }
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -554,6 +588,7 @@ class FullPlayerActivity : AppCompatActivity() {
       val cur = PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)
       if ((cur?.id == "q_makkah" || cur?.id == "quran_makkah_live") && haramIdx + 1 < QuranLibrary.MAKKAH_URLS.size) { curUrl = QuranLibrary.MAKKAH_URLS[++haramIdx]; loadExo(curUrl, 2, true); return }
       if ((cur?.id == "q_madinah" || cur?.id == "sunnah_madinah_live") && haramIdx + 1 < QuranLibrary.MADINAH_URLS.size) { curUrl = QuranLibrary.MADINAH_URLS[++haramIdx]; loadExo(curUrl, 2, true); return }
+      if (!isVodOrSurah && (retryable05(error) || error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)) return
       if (!fallbackTried && curUrl.isNotEmpty()) {
         fallbackTried = true
         if (curUrl.endsWith(".mp4")) { curUrl = curUrl.removeSuffix(".mp4") + ".mkv"; loadExo(curUrl, 0, true) }
@@ -667,9 +702,12 @@ class FullPlayerActivity : AppCompatActivity() {
 
   private fun seekBy(d: Long) { player?.let { p -> if (p.duration > 0 && p.duration != C.TIME_UNSET) p.seekTo((p.currentPosition + d).coerceIn(0L, p.duration)) }; showHud() }
 
+  private val fullRetry05 = OmigaRetry05 { p ->
+    !isVodOrSurah && !isFinishing && pv.player === p && PlayerSession.sharedPlayer === p
+  }
   private fun loadExo(url: String, fmt: Int, force: Boolean) {
     val exo = player ?: return
-    if (!force && PlayerSession.playingUrl == url && exo.playbackState != Player.STATE_IDLE) { tvBadge.text = "4K LIVE"; exo.playWhenReady = true; return }
+    if (!force && PlayerSession.playingUrl == url && exo.playbackState != Player.STATE_IDLE && exo.playbackState != Player.STATE_ENDED) { tvBadge.text = "4K LIVE"; exo.playWhenReady = true; return }
     PlayerSession.playingUrl = url; val (src, badge) = InternalHlsTsEngine.createSmartSource(this, url, fmt)
     tvBadge.text = badge; exo.setMediaSource(src); exo.prepare(); exo.playWhenReady = true
   }
@@ -752,6 +790,95 @@ class FullPlayerActivity : AppCompatActivity() {
     return super.onKeyDown(keyCode, event)
   }
 
-  override fun onStart() { super.onStart(); player = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)).also { it.removeListener(errL); it.addListener(errL); pv.player = it }; playCur(false); hh.post(progRun) }
-  override fun onStop() { super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); player?.removeListener(errL); pv.player = null; if (isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
+  override fun onStart() { super.onStart(); player = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)).also { it.removeListener(errL); it.addListener(errL); OmigaViews05.show(it, pv); fullRetry05.start05(it) }; playCur(false); hh.post(progRun) }
+  override fun onStop() { super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); OmigaViews05.leave(pv); if (isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
+}
+
+// OMIGA_PLAYER_05. All calls come from the main looper. Never hold an Activity globally.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private object OmigaViews05 {
+  private var previous: java.lang.ref.WeakReference<androidx.media3.ui.PlayerView>? = null
+  fun show(p: Player, target: androidx.media3.ui.PlayerView) {
+    val from = previous?.get()?.takeIf { it.player === p }
+    if (from !== target) androidx.media3.ui.PlayerView.switchTargetView(p, from, target)
+    else if (target.player !== p) target.player = p
+    previous = java.lang.ref.WeakReference(target)
+  }
+  fun leave(view: androidx.media3.ui.PlayerView) {
+    if (previous?.get() === view) previous = null
+    view.player = null
+  }
+}
+
+private fun retryable05(error: PlaybackException): Boolean {
+  if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+    val code = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+    return code == 408 || code == 500 || code == 502 || code == 503 || code == 504
+  }
+  return when (error.errorCode) {
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+    PlaybackException.ERROR_CODE_TIMEOUT,
+    PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> true
+    else -> false
+  }
+}
+
+// Observe only the current media item. Never queue a previous channel's URL.
+private class OmigaRetry05(private val enabled: (Player) -> Boolean) : Runnable {
+  private val queue = android.os.Handler(android.os.Looper.getMainLooper())
+  private var player05: Player? = null
+  private var item05: androidx.media3.common.MediaItem? = null
+  private val waits = longArrayOf(1000L, 2000L, 4000L, 8000L, 16000L)
+  private var attempts = 0
+  private var failedAt = -1L
+  private var bufferingAt = -1L
+  private var stableAt = -1L
+  private fun reset05() {
+    attempts = 0; failedAt = -1L; bufferingAt = -1L; stableAt = -1L
+  }
+  fun stop05() {
+    queue.removeCallbacks(this); player05 = null; item05 = null; reset05()
+  }
+  fun start05(p: Player) {
+    stop05(); player05 = p; queue.postDelayed(this, 500L)
+  }
+  override fun run() {
+    val p = player05 ?: return
+    if (enabled(p) && p.playWhenReady && p.currentMediaItem != null) {
+      val item = p.currentMediaItem
+      if (item05 !== item) { item05 = item; reset05() }
+      val now = android.os.SystemClock.elapsedRealtime()
+      val state = p.playbackState
+      if (state == Player.STATE_READY && p.isPlaying) {
+        failedAt = -1L; bufferingAt = -1L
+        if (stableAt < 0L) stableAt = now
+        if (now - stableAt >= 15000L) attempts = 0
+      } else {
+        stableAt = -1L
+        if (state == Player.STATE_BUFFERING) {
+          if (bufferingAt < 0L) bufferingAt = now
+        } else bufferingAt = -1L
+        val error = p.playerError
+        val interrupted = when {
+          error != null -> retryable05(error)
+          state == Player.STATE_ENDED -> true
+          state == Player.STATE_BUFFERING -> now - bufferingAt >= 28000L
+          else -> false
+        }
+        if (!interrupted) failedAt = -1L
+        else if (attempts < waits.size) {
+          if (failedAt < 0L) failedAt = now
+          if (now - failedAt >= waits[attempts] && p.currentMediaItem === item && p.playWhenReady && enabled(p)) {
+            attempts++; failedAt = -1L; bufferingAt = -1L
+            if (state == Player.STATE_BUFFERING) p.stop()
+            p.seekToDefaultPosition()
+            p.prepare()
+          }
+        }
+      }
+    } else { item05 = null; reset05() }
+    if (player05 === p) queue.postDelayed(this, 1000L)
+  }
 }
