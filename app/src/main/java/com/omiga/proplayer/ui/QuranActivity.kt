@@ -32,6 +32,8 @@ class QuranActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState); SoundHelper.init(this)
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_quran)
+    findViewById<View>(R.id.btnLiveMakkah)?.let { liveFocus06(it) }
+    findViewById<View>(R.id.btnLiveMadinah)?.let { liveFocus06(it) }
 
     findViewById<View>(R.id.btnQuranBack).setOnClickListener { finish() }
 
@@ -120,10 +122,35 @@ class QuranActivity : AppCompatActivity() {
     renderSurahList(filteredSurahs)
   }
 
+  private fun liveFocus06(v: View) {
+    v.isFocusable = true
+    val density = v.resources.displayMetrics.density
+    val ring = android.graphics.drawable.GradientDrawable().apply {
+      setCornerRadius(12f * density)
+      setColor(0x18FFD166)
+      setStroke((3f * density + 0.5f).toInt().coerceAtLeast(2), 0xFFFFD166.toInt())
+    }
+    fun paint06() {
+      v.overlay.remove(ring)
+      if (v.isFocused && v.width > 0 && v.height > 0) {
+        ring.setBounds(0, 0, v.width, v.height)
+        v.overlay.add(ring)
+      }
+    }
+    val prior = v.onFocusChangeListener
+    v.onFocusChangeListener = View.OnFocusChangeListener { view, focused ->
+      prior?.onFocusChange(view, focused)
+      paint06()
+    }
+    v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> paint06() }
+    paint06()
+  }
+
   private fun playStreamDirect(channel: StreamChannel) {
     PlayerSession.channelList = listOf(channel)
     PlayerSession.currentIndex = 0
-    startActivity(Intent(this, FullPlayerActivity::class.java))
+    startActivity(Intent(this, FullPlayerActivity::class.java)
+        .putExtra("com.omiga.proplayer.STANDALONE_HARAM_LIVE", true))
   }
 
   inner class ReciterAdapter(

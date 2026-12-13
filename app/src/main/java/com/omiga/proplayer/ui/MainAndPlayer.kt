@@ -702,10 +702,30 @@ class FullPlayerActivity : AppCompatActivity() {
 
   private fun seekBy(d: Long) { player?.let { p -> if (p.duration > 0 && p.duration != C.TIME_UNSET) p.seekTo((p.currentPosition + d).coerceIn(0L, p.duration)) }; showHud() }
 
+  // OMIGA_QURAN_06: a standalone stream has no mini-view to return to.
+  private val standaloneHaram06: Boolean by lazy {
+    intent.getBooleanExtra("com.omiga.proplayer.STANDALONE_HARAM_LIVE", false)
+  }
+  private var showingHaram06 = false
+  private fun closeHaram06() {
+    if (!standaloneHaram06) return
+    showingHaram06 = false
+    val active = player ?: return
+    // Never interrupt a new owner after the shared player was handed off.
+    if (PlayerSession.sharedPlayer === active && pv.player === active) {
+      active.pause()
+      active.stop()
+      active.clearMediaItems()
+      PlayerSession.playingUrl = ""
+    }
+    player = null
+  }
+
   private val fullRetry05 = OmigaRetry05 { p ->
     !isVodOrSurah && !isFinishing && pv.player === p && PlayerSession.sharedPlayer === p
   }
   private fun loadExo(url: String, fmt: Int, force: Boolean) {
+    if (standaloneHaram06 && (!showingHaram06 || isFinishing || isDestroyed)) return
     val exo = player ?: return
     if (!force && PlayerSession.playingUrl == url && exo.playbackState != Player.STATE_IDLE && exo.playbackState != Player.STATE_ENDED) { tvBadge.text = "4K LIVE"; exo.playWhenReady = true; return }
     PlayerSession.playingUrl = url; val (src, badge) = InternalHlsTsEngine.createSmartSource(this, url, fmt)
@@ -790,8 +810,8 @@ class FullPlayerActivity : AppCompatActivity() {
     return super.onKeyDown(keyCode, event)
   }
 
-  override fun onStart() { super.onStart(); player = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)).also { it.removeListener(errL); it.addListener(errL); OmigaViews05.show(it, pv); fullRetry05.start05(it) }; playCur(false); hh.post(progRun) }
-  override fun onStop() { super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); OmigaViews05.leave(pv); if (isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
+  override fun onStart() { super.onStart(); showingHaram06 = standaloneHaram06; player = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)).also { it.removeListener(errL); it.addListener(errL); OmigaViews05.show(it, pv); fullRetry05.start05(it) }; playCur(false); hh.post(progRun) }
+  override fun onStop() { super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); closeHaram06(); OmigaViews05.leave(pv); if (!standaloneHaram06 && isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
 }
 
 // OMIGA_PLAYER_05. All calls come from the main looper. Never hold an Activity globally.
