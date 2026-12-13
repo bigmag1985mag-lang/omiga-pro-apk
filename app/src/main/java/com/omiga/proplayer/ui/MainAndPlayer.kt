@@ -83,6 +83,9 @@ class MainTiviActivity : AppCompatActivity() {
   private val h = Handler(Looper.getMainLooper())
   private val tick = object : Runnable { override fun run() { tvClock.text = SimpleDateFormat(if (SecurityVault.use24h(this@MainTiviActivity)) "HH:mm" else "hh:mm a", Locale.getDefault()).format(Date()); h.postDelayed(this, 15000L) } }
   private val errL = object : Player.Listener {
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+      if (isPlaying && mode==ContentMode.LIVE && liveId07.isNotBlank()) TvLists07.lastPlayed=liveId07
+    }
     override fun onPlayerError(error: PlaybackException) {
       val cur = curList.getOrNull(PlayerSession.currentIndex) ?: return
       if (cur.id == "q_makkah" && haramIdx + 1 < QuranLibrary.MAKKAH_URLS.size) playShared(QuranLibrary.MAKKAH_URLS[++haramIdx], true)
@@ -187,6 +190,7 @@ class MainTiviActivity : AppCompatActivity() {
     val pls = SecurityVault.getPlaylists(this); if (mode != ContentMode.QURAN && pls.isEmpty()) { startActivity(Intent(this, ActivationActivity::class.java)); finish(); return }
     val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)] else null
     // OMIGA_V14_PATCH_01
+    liveId07 = if(mode == ContentMode.LIVE) pl?.id.orEmpty() else ""
     val deferStalkerExpiry =
         mode == ContentMode.LIVE &&
         pl?.type.equals("stalker", ignoreCase = true)
@@ -229,6 +233,7 @@ class MainTiviActivity : AppCompatActivity() {
     }
   }
 
+  private var liveId07 = ""
   private val miniRetry05 = OmigaRetry05 { p ->
     mode == ContentMode.LIVE && miniView.player === p && !openingFull &&
         !isFinishing && PlayerSession.sharedPlayer === p
@@ -706,6 +711,7 @@ class FullPlayerActivity : AppCompatActivity() {
   private val standaloneHaram06: Boolean by lazy {
     intent.getBooleanExtra("com.omiga.proplayer.STANDALONE_HARAM_LIVE", false)
   }
+  private var quality07: androidx.media3.common.TrackSelectionParameters? = null
   private var showingHaram06 = false
   private fun closeHaram06() {
     if (!standaloneHaram06) return
@@ -713,6 +719,8 @@ class FullPlayerActivity : AppCompatActivity() {
     val active = player ?: return
     // Never interrupt a new owner after the shared player was handed off.
     if (PlayerSession.sharedPlayer === active && pv.player === active) {
+      quality07?.let { active.trackSelectionParameters = it }
+      quality07 = null
       active.pause()
       active.stop()
       active.clearMediaItems()
@@ -810,7 +818,12 @@ class FullPlayerActivity : AppCompatActivity() {
     return super.onKeyDown(keyCode, event)
   }
 
-  override fun onStart() { super.onStart(); showingHaram06 = standaloneHaram06; player = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)).also { it.removeListener(errL); it.addListener(errL); OmigaViews05.show(it, pv); fullRetry05.start05(it) }; playCur(false); hh.post(progRun) }
+  override fun onStart() { super.onStart(); showingHaram06 = standaloneHaram06; player = SoundHelper.attach(InternalHlsTsEngine.obtainSharedPlayer(this)).also { it.removeListener(errL); it.addListener(errL); OmigaViews05.show(it, pv)
+      if (standaloneHaram06) {
+        quality07 = it.trackSelectionParameters
+        it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setMinVideoSize(1280,720).build()
+      }
+      fullRetry05.start05(it) }; playCur(false); hh.post(progRun) }
   override fun onStop() { super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); closeHaram06(); OmigaViews05.leave(pv); if (!standaloneHaram06 && isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
 }
 

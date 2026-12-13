@@ -682,71 +682,8 @@ object IptvRepository {
     } catch (_: Exception) { SeriesDetailMeta(ch.name, ch.groupName, "Series", "★ 8.6", ch.logo, emptyMap()) }
   }
 
-  suspend fun checkGlobalCloudActivation(ctx: Context): Boolean = withContext(Dispatchers.IO) {
-    try {
-      val topic = SecurityVault.getGlobalCloudTopic(ctx)
-      // البوابة تنشر عبر ntfy.envs.net فقط؛ فحصه مباشرةً يتجنب تأخير مضاعف من خوادم غير مشتركة.
-      val body = try {
-        httpGet("https://ntfy.envs.net/$topic/json?poll=1&since=15m")
-      } catch (_: Exception) {
-        return@withContext false
-      }
-      if (body.isBlank()) return@withContext false
-      var activated = false
-      body.lineSequence().forEach { line ->
-        if (line.isNotBlank()) {
-          val ev = JSONObject(line)
-          if (ev.optString("event") == "message") {
-            val msgId = ev.optString("id")
-            val prefsRelay = ctx.getSharedPreferences("omiga_relay_ids", android.content.Context.MODE_PRIVATE)
-            val processedIds = (prefsRelay.getStringSet("ids", null) ?: emptySet<String>()).toMutableSet()
-            if (!processedIds.contains(msgId)) {
-              val dec = SecurityVault.decryptCloudRelayMsg(ctx, ev.optString("message"))
-              if (dec != null) {
-                val _arr = dec.optJSONArray("playlists")
-                val _items = ArrayList<org.json.JSONObject>()
-                if (_arr != null) {
-                  // The portal sends the full list; an empty array intentionally means delete all portal entries.
-                  for (_i in 0 until _arr.length()) _items.add(_arr.getJSONObject(_i))
-                } else if (dec.optString("url").isNotEmpty()) {
-                  _items.add(dec)
-                }
-                val hasAuthoritativeList = _arr != null || _items.isNotEmpty()
-                if (hasAuthoritativeList) {
-                  val existing = SecurityVault.getPlaylists(ctx)
-                  // Keep manually-added app playlists; replace only entries previously received from the portal.
-                  val manual = existing.filterNot { it.id.startsWith("pl_") }
-                  val remote = ArrayList<PlaylistConfig>()
-                  for ((_k, _it) in _items.withIndex()) {
-                    val pin = _it.optString("pin").trim()
-                    if (pin.length == 4) SecurityVault.setPinHash(ctx, SecurityVault.sha256(pin))
-                    var _t = _it.optString("type", "m3u").lowercase()
-                    if (_t == "xc") _t = "xtream"
-                    remote.add(PlaylistConfig("pl_${msgId}_$_k", _it.optString("name", "OMIGA VIP"), _t, _it.optString("url"), _it.optString("user"), _it.optString("pass"), _it.optString("mac", _it.optString("smac"))))
-                  }
-                  // Deduplicate duplicate portal entries only; never compare against or discard manual entries.
-                  val merged = (manual + remote.distinctBy { it.serverUrl }).toMutableList()
-                  SecurityVault.savePlaylists(ctx, merged)
-                  if (merged.isNotEmpty()) {
-                    val active = if (remote.isNotEmpty()) manual.size.coerceAtMost(merged.lastIndex)
-                      else SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)
-                    SecurityVault.setActiveIndex(ctx, active)
-                  } else {
-                    SecurityVault.setActiveIndex(ctx, 0)
-                  }
-                  clearAllCache()
-                  if (remote.isNotEmpty()) activated = true
-                  // Mark even empty-list updates processed, otherwise the delete repeats on every poll.
-                  processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
-                }
-              }
-            }
-          }
-        }
-      }
-      activated
-    } catch (_: Exception) { false }
-  }
+  // TEST 07: only accept targeted verbs while the TV displays the paired QR.
+  suspend fun checkGlobalCloudActivation(ctx: Context): Boolean = false
 
   // OMIGA-TURBO-V35: in-flight de-dup + background prefetch during intro/home
   suspend fun fetchStreams(plInput: PlaylistConfig?, mode: ContentMode, forceRefresh: Boolean = false): List<StreamChannel> = withContext(Dispatchers.IO) {
