@@ -279,6 +279,35 @@ object IptvRepository {
     } catch (_: Exception) { null }
   }
 
+  // OMIGA_PIPE04: parse while reading. Retain wire bytes only for same-response fallback.
+  private fun omigaPipe04(url: String, headers: Map<String,String>, ua: String,
+                          groups: Map<String,String>, origin: String, pl: PlaylistConfig,
+                          probe: OmigaProbe02): Pair<ArrayList<StreamChannel>?, String> {
+    val rb = Request.Builder().url(url).header("User-Agent", ua).header("Accept-Encoding", "gzip")
+    headers.forEach { (k,v) -> rb.header(k,v) }
+    client.newCall(rb.build()).execute().use { resp ->
+      val body = resp.body ?: return Pair(null, "")
+      val gz = resp.header("Content-Encoding", "")?.contains("gzip", true) == true
+      fun decoded04(input: java.io.InputStream): java.io.Reader {
+        val plain = if (gz) java.util.zip.GZIPInputStream(input, 16384) else input
+        return java.io.BufferedReader(java.io.InputStreamReader(plain, Charsets.UTF_8), 16384)
+      }
+      if (resp.isSuccessful) {
+        val rows = try {
+          // peek() preserves the original source for TEST 03, including gzip bytes.
+          android.util.JsonReader(decoded04(body.source().peek().inputStream())).use { r ->
+            r.peek()
+            probe.mark("T")
+            val batch = omigaBody03(r, groups, origin, pl, false)
+            if (r.peek() == android.util.JsonToken.END_DOCUMENT) batch else null
+          }
+        } catch (_: Exception) { null }
+        if (!rows.isNullOrEmpty()) return Pair(rows, "")
+      }
+      return Pair(null, decoded04(body.byteStream()).use { it.readText() })
+    }
+  }
+
   // OMIGA_TIMING_02: only aggregate timings, never store a URL, token or MAC.
   private class OmigaProbe02 {
     private var last = android.os.SystemClock.elapsedRealtime()
@@ -344,30 +373,35 @@ object IptvRepository {
     probe02.mark("G")
     val out = ArrayList<StreamChannel>()
     var fastPath03 = false
+    var piped04 = false
     try {
-      val rawAll = httpGet("$ep?type=itv&action=get_all_channels&force_ch_link_check=0&token=$tk&JsHttpRequest=1-xml", h, MAG_UA)
-      probe02.mark("D")
-      if (rawAll.contains("Authorization failed", true)) {
-        sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
-      }
-      val rows03 = omigaRead03(rawAll, genreMap, origin, pl)
-      if (rows03 != null) {
-        out.addAll(rows03)
-        fastPath03 = true
+      val (batch04, rawAll) = omigaPipe04("$ep?type=itv&action=get_all_channels&force_ch_link_check=0&token=$tk&JsHttpRequest=1-xml", h, MAG_UA, genreMap, origin, pl, probe02)
+      if (batch04 != null) {
+        out.addAll(batch04)
+        piped04 = true
       } else {
-        val data = parseStalkerArray(rawAll)
-        for (i in 0 until data.length()) {
-          val c = data.getJSONObject(i)
-          val grp = genreMap[c.optString("tv_genre_id")] ?: "General TV"
-          val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
-          val logo = normalizeStalkerLogo(c.optString("logo"), origin)
-          if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "$i"), c.optInt("number", i + 1), c.optString("name", "CH ${i + 1}"), logo, grp, cmd, "Live Broadcast HD", grp, isStalkerCmd = true, playlist = pl))
+        if (rawAll.contains("Authorization failed", true)) {
+          sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
+        }
+        val rows03 = omigaRead03(rawAll, genreMap, origin, pl)
+        if (rows03 != null) {
+          out.addAll(rows03)
+          fastPath03 = true
+        } else {
+          val data = parseStalkerArray(rawAll)
+          for (i in 0 until data.length()) {
+            val c = data.getJSONObject(i)
+            val grp = genreMap[c.optString("tv_genre_id")] ?: "General TV"
+            val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
+            val logo = normalizeStalkerLogo(c.optString("logo"), origin)
+            if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "$i"), c.optInt("number", i + 1), c.optString("name", "CH ${i + 1}"), logo, grp, cmd, "Live Broadcast HD", grp, isStalkerCmd = true, playlist = pl))
+          }
         }
       }
     } catch (_: Exception) {}
 
     // جلب حسب كل باقة أو بالصفحات للبوابات الحديثة المقيدة!
-    probe02.mark(if (fastPath03) "P" else "L")
+    probe02.mark(if (piped04) "Q" else if (fastPath03) "R" else "L")
     if (out.isEmpty()) {
       val gTargets = if (genreMap.isNotEmpty()) genreMap.entries.take(15).map { it.key to it.value } else listOf("*" to "Live TV")
       for ((gid, gName) in gTargets) {
