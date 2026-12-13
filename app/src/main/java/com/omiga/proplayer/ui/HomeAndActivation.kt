@@ -336,38 +336,28 @@ class HomeActivity : AppCompatActivity() {
     if (pls.isEmpty()) { askPinIfLocked { startActivity(Intent(this, ActivationActivity::class.java)) }; return }
     val curIdx = SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)
     val labels = pls.mapIndexed { idx, p ->
-      val badge07 = if(idx!=curIdx) "⚪" else if(TvLists07.lastPlayed==p.id) "🟢 [نشط]" else "◉ [محدد]"
-      "$badge07 ${p.name} • ${p.type.uppercase()}"
+      val badge08 = if(idx!=curIdx) "⚪" else if(TvLists07.lastPlayed==p.id) "🟢 [نشط]" else "◉ [محدد]"
+      "$badge08 ${p.name} • ${p.type.uppercase()}"
     }.toTypedArray()
     NeoDialogs.showList(this, "📂 إدارة القوائم (اضغط للتفعيل أو الحذف أو التعديل)", labels, "➕ إضافة قائمة جديدة", { askPinIfLocked { startActivity(Intent(this, ActivationActivity::class.java)) } }) { picked ->
       val chosen = pls[picked]
-      NeoDialogs.showList(this, "⚙️ القائمة: ${chosen.name}", arrayOf("✅ تفعيل وتشغيل القائمة", "🗑️ حذف هذه القائمة نهائياً", "✏️ تعديل هذه القائمة", "حماية الحذف من الهاتف")) { actIdx ->
+      NeoDialogs.showList(this, "⚙️ القائمة: ${chosen.name}", arrayOf("✅ تفعيل وتشغيل القائمة", "🗑️ حذف هذه القائمة نهائياً", "✏️ تعديل هذه القائمة")) { actIdx ->
         if (actIdx == 2) { askPinIfLocked { editPlaylist(pls, picked) } } else if (actIdx == 0) { SecurityVault.setActiveIndex(this, picked); TvLists07.lastPlayed = ""; if (picked != curIdx) IptvRepository.clearAllCache(); updateLabel(); refreshHistoryRow(); Toast.makeText(this, "✅ تم التفعيل: ${chosen.name}", Toast.LENGTH_SHORT).show(); openSection("LIVE") }
         else if (actIdx == 1) {
           android.app.AlertDialog.Builder(this).setTitle("حذف التفعيل؟").setMessage(chosen.name)
             .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
-              if (TvLists07.remove(this, chosen)) {updateLabel(); refreshHistoryRow()}
-              else Toast.makeText(this,"تغيّرت القائمة، أعد فتحها",Toast.LENGTH_SHORT).show()
+              val items08=SecurityVault.getPlaylists(this).toMutableList()
+              val index08=items08.indexOf(chosen)
+              if(index08<0 || items08.count{it.id==chosen.id}!=1){
+                Toast.makeText(this,"تغيرت القائمة. أعد فتحها",Toast.LENGTH_SHORT).show()
+              }else{
+                val prev08=SecurityVault.getActiveIndex(this).coerceIn(0,items08.lastIndex)
+                items08.removeAt(index08)
+                val next08=if(items08.isEmpty())0 else (if(index08<prev08)prev08-1 else prev08).coerceIn(0,items08.lastIndex)
+                SecurityVault.savePlaylists(this,items08);SecurityVault.setActiveIndex(this,next08)
+                IptvRepository.clearAllCache();updateLabel();refreshHistoryRow()
+              }
             }.show()
-        } else if (actIdx == 3) {
-          askPinIfLocked {
-            NeoDialogs.showSecretInput(this,"حماية الحذف من الهاتف", "أدخل 4 أرقام أو اتركه فارغاً لإلغاء الحماية", "") { entry07 ->
-              val pin07=entry07.trim()
-              if(pin07.isEmpty() || pin07.matches(Regex("[0-9]{4}"))) {
-                android.app.AlertDialog.Builder(this).setMessage(if(pin07.isEmpty()) "السماح بحذف هذا التفعيل من الهاتف دون رمز؟" else "حفظ رمز خاص بهذا التفعيل؟")
-                  .setNegativeButton("إلغاء",null).setPositiveButton("تأكيد") { _,_ ->
-                    lifecycleScope.launch {
-                      val record07=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { TvLists07.protect(pin07) }
-                      if (SecurityVault.getPlaylists(this@HomeActivity).contains(chosen)) {
-                        val k=TvLists07.key(chosen.id)
-                        TvLists07.prefs(this@HomeActivity).edit().putString(k,record07).remove(k+"_tries").remove(k+"_until").apply()
-                        Toast.makeText(this@HomeActivity,"تم حفظ حماية التفعيل",Toast.LENGTH_SHORT).show()
-                      }
-                    }
-                  }.show()
-              } else Toast.makeText(this,"أدخل 4 أرقام",Toast.LENGTH_SHORT).show()
-            }
-          }
         }
       }
     }
@@ -573,7 +563,7 @@ class ActivationActivity : AppCompatActivity() {
   }
 
   override fun onPause() {
-    endPair07()
+    pollJob?.cancel()
     super.onPause()
   }
 
@@ -591,12 +581,12 @@ class ActivationActivity : AppCompatActivity() {
     val mac = SecurityVault.getVirtualMac(this)
     val dkey = SecurityVault.getDeviceKey(this)
     val portal = getString(R.string.global_portal_url)
-    // QR key generated on every entry, never derived from device credentials.
+    val fullQrUrl = "$portal/?mac=${URLEncoder.encode(mac, "UTF-8")}&key=$dkey"
 
     findViewById<TextView>(R.id.tvMacAddr).text = "MAC Address:  $mac"
     findViewById<TextView>(R.id.tvPairingCode).text = "Device Key:  $dkey"
     findViewById<TextView>(R.id.tvDeviceId).text = "الموقع العالمي للتفعيل من أي شبكة:\n$portal"
-    findViewById<ImageView>(R.id.ivQrCode).setImageDrawable(null)
+    findViewById<ImageView>(R.id.ivQrCode).setImageBitmap(QrHelper.makeQr(fullQrUrl))
 
     fun fixFocus(type: String) {
       etName.nextFocusDownId = R.id.etActHost; etHost.nextFocusUpId = R.id.etActName
@@ -630,7 +620,7 @@ class ActivationActivity : AppCompatActivity() {
         startCloudAutoPoll()
         return
       }
-      endPair07()
+      pollJob?.cancel()
       verifyButton.visibility = View.GONE
       formBox.visibility = View.VISIBLE; qrBox.visibility = View.GONE
       etUser.visibility = if (type == "xtream") View.VISIBLE else View.GONE
@@ -648,25 +638,22 @@ class ActivationActivity : AppCompatActivity() {
     findViewById<Button>(R.id.tabActStalker).setOnClickListener { setTab("stalker"); etHost.requestFocus() }
 
     findViewById<Button>(R.id.btnCheckActivation).setOnClickListener {
-      if(SecurityVault.getPlaylists(this).isNotEmpty()) {
-        endPair07();IptvRepository.prefetchActive(this)
-        startActivity(Intent(this, MainTiviActivity::class.java));finish()
-      } else startCloudAutoPoll()
+      lifecycleScope.launch {
+        if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
+          Toast.makeText(this@ActivationActivity, "✅ تم استلام التفعيل السحابي بنجاح!", Toast.LENGTH_LONG).show()
+          IptvRepository.prefetchActive(this@ActivationActivity)
+          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java)); finish()
+        } else Toast.makeText(this@ActivationActivity, "بانتظار إرسال الباقة من الموقع...", Toast.LENGTH_SHORT).show()
+      }
     }
 
     findViewById<Button>(R.id.btnSaveServer).setOnClickListener {
       val host = etHost.text.toString().trim(); val pin = etPin.text.toString().trim()
       if (host.isEmpty()) { Toast.makeText(this, "⚠️ أدخل الرابط أو الهوست أولاً!", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-      if (pin.isNotEmpty() && !pin.matches(Regex("[0-9]{4}"))) { Toast.makeText(this, "⚠️ كود الـ PIN اختياري: اتركه فارغاً أو 4 أرقام!", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-    // Per-item PIN only.
+      if (pin.isNotEmpty() && pin.length != 4) { Toast.makeText(this, "⚠️ كود الـ PIN اختياري: اتركه فارغاً أو 4 أرقام!", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+      SecurityVault.setPinHash(this, if (pin.length == 4) SecurityVault.sha256(pin) else "")
       val list = SecurityVault.getPlaylists(this).toMutableList()
       list.add(PlaylistConfig(UUID.randomUUID().toString(), etName.text.toString().ifEmpty { "OMIGA 8K VIP" }, selectedType, host, etUser.text.toString().trim(), etPass.text.toString().trim(), etMac.text.toString().trim().ifEmpty { mac }))
-      val item07=list.last()
-      if (list.dropLast(1).any { prev -> prev.type==item07.type && prev.serverUrl==item07.serverUrl &&
-          (if(item07.type=="stalker") prev.macAddress.equals(item07.macAddress,true) else if(item07.type=="xtream")prev.username==item07.username else true) }) {
-        Toast.makeText(this,"هذا التفعيل موجود",Toast.LENGTH_SHORT).show(); return@setOnClickListener
-      }
-      TvLists07.prefs(this).edit().putString(TvLists07.key(item07.id),TvLists07.protect(pin)).apply()
       SecurityVault.savePlaylists(this, list); SecurityVault.setActiveIndex(this, list.lastIndex)
       IptvRepository.clearAllCache()
       Toast.makeText(this, "✅ تم التفعيل بنجاح!", Toast.LENGTH_SHORT).show()
@@ -677,186 +664,22 @@ class ActivationActivity : AppCompatActivity() {
     setTab("qr")
   }
 
-  private var pair07:Pair07?=null
-  private fun endPair07() {
-    pair07?.close();pair07=null;pollJob?.cancel();pollJob=null
-    findViewById<ImageView>(R.id.ivQrCode)?.setImageDrawable(null)
-  }
   private fun startCloudAutoPoll() {
-    endPair07()
-    if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
-    val s=Pair07(applicationContext);pair07=s
-    findViewById<ImageView>(R.id.ivQrCode).setImageBitmap(QrHelper.makeQr(s.link()))
-    val status07=findViewById<TextView>(R.id.tvActivationSyncStatus)
-    status07?.text="امسح الرمز واترك الشاشة مفتوحة • 5 دقائق"
-    pollJob=lifecycleScope.launch {
-      val runner=launch { s.watch() }
-      try {
-        while(s.valid()) {
-          val n=SecurityVault.getPlaylists(this@ActivationActivity).size
-          status07?.text="التفعيلات: $n • اترك الشاشة مفتوحة أثناء المزامنة"
-          kotlinx.coroutines.delay(2500L)
+    pollJob?.cancel()
+    pollJob = lifecycleScope.launch {
+      while (isActive) {
+        if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
+          Toast.makeText(this@ActivationActivity, "✅ تم تفعيل الجهاز عن بعد بنجاح!", Toast.LENGTH_LONG).show()
+          IptvRepository.prefetchActive(this@ActivationActivity)
+          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java)); finish()
+          break
         }
-      } finally {
-        s.close();runner.cancel()
-        if(pair07===s) {
-          pair07=null
-          findViewById<ImageView>(R.id.ivQrCode)?.setImageDrawable(null)
-          status07?.text="انتهت الجلسة، أعد فتح تبويب QR"
-        }
+        delay(900L)
       }
     }
   }
 
-  override fun onDestroy() { endPair07(); super.onDestroy() }
+  override fun onDestroy() { pollJob?.cancel(); super.onDestroy() }
 }
 
-// TEST07: this screen is the sole authority. No legacy whole-list replacements.
-internal object TvLists07 {
-  @Volatile var lastPlayed = ""
-  private val rng = java.security.SecureRandom()
-  fun random(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
-  fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, 11)
-  fun bytes(s: String) = android.util.Base64.decode(s, 11)
-  fun hash(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
-  fun key(id: String) = "item_" + b64(hash(id))
-  fun prefs(c: android.content.Context) = c.getSharedPreferences("omiga07_auth",0)
-  fun protect(pin: String): String {
-    if (pin.isEmpty()) return "free"
-    require(pin.matches(Regex("[0-9]{4}")))
-    val salt = random(16)
-    return b64(salt) + ":" + b64(derive(pin,salt))
-  }
-  private fun derive(pin: String, salt: ByteArray): ByteArray {
-    val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(),salt,100000,160)
-    return try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded } finally { spec.clearPassword() }
-  }
-  fun verify(c: android.content.Context,id: String,pin: String): String {
-    val db=prefs(c); val k=key(id); val record=db.getString(k,null) ?: return "legacy"
-    if (record=="free") return "ok"
-    val now=System.currentTimeMillis()
-    if (db.getLong(k+"_until",0L)>now) return "wait"
-    if (!pin.matches(Regex("[0-9]{4}"))) return "pin"
-    val parts=record.split(":"); if(parts.size!=2) return "legacy"
-    val good=java.security.MessageDigest.isEqual(bytes(parts[1]),derive(pin,bytes(parts[0])))
-    if(good){db.edit().remove(k+"_tries").remove(k+"_until").apply();return "ok"}
-    val count=db.getInt(k+"_tries",0)+1
-    db.edit().putInt(k+"_tries",count).putLong(k+"_until",now+when { count>=10 -> 1800000L; count>=5 -> 300000L; else -> 1000L }).apply()
-    return if(count>=5) "wait" else "pin"
-  }
-  @Synchronized fun remove(c: android.content.Context, item: PlaylistConfig): Boolean {
-    val list=SecurityVault.getPlaylists(c).toMutableList()
-    val pos=list.indexOf(item)
-    if(pos<0 || list.count { it.id==item.id }!=1)return false
-    val active=SecurityVault.getActiveIndex(c).coerceIn(0,list.lastIndex)
-    list.removeAt(pos)
-    val next=if (list.isEmpty()) 0 else (if(pos<active) active-1 else active).coerceIn(0,list.lastIndex)
-    SecurityVault.savePlaylists(c,list); SecurityVault.setActiveIndex(c,next)
-    val k=key(item.id); prefs(c).edit().remove(k).remove(k+"_tries").remove(k+"_until").apply()
-    IptvRepository.clearAllCache()
-    return true
-  }
-}
-
-private class Pair07(private val ctx07: android.content.Context) {
-  private val seed=TvLists07.b64(TvLists07.random(32))
-  private val expiry=android.os.SystemClock.elapsedRealtime()+300000L
-  private fun sid(label:String)=TvLists07.b64(TvLists07.hash(label+":"+seed)).take(32)
-  private val inbox="https://ntfy.sh/om7_"+sid("in")
-  private val outbox="https://ntfy.sh/om7_"+sid("out")
-  private val net=okhttp3.OkHttpClient.Builder().followRedirects(false).connectTimeout(8,java.util.concurrent.TimeUnit.SECONDS).readTimeout(60,java.util.concurrent.TimeUnit.SECONDS).build()
-  private val seen=LinkedHashMap<String,List<String>>()
-  @Volatile private var closed=false
-  @Volatile private var listening:okhttp3.Call?=null
-  @Volatile private var sending:okhttp3.Call?=null
-  fun close(){closed=true;listening?.cancel();sending?.cancel()}
-  fun valid()=!closed && android.os.SystemClock.elapsedRealtime()<expiry
-  fun link()="https://bigmag1985mag-lang.github.io/omiga-activate/omiga07.html#"+seed
-  private fun crypt(input:ByteArray,seal:Boolean):ByteArray {
-    val nonce=if(seal) TvLists07.random(12) else input.copyOfRange(0,12)
-    val purpose=if(seal) "reply" else "command"
-    val key=javax.crypto.spec.SecretKeySpec(TvLists07.hash(purpose+":"+seed),"AES")
-    val cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-    cipher.init(if(seal) javax.crypto.Cipher.ENCRYPT_MODE else javax.crypto.Cipher.DECRYPT_MODE,key,javax.crypto.spec.GCMParameterSpec(128,nonce))
-    return if(seal) nonce+cipher.doFinal(input) else cipher.doFinal(input,12,input.size-12)
-  }
-  private fun tag(id:String)=sid("id:"+id)
-  private fun action(q:org.json.JSONObject):String {
-    val c=ctx07; val op=q.optString("op");if(op=="list")return "ok"
-    if(op !in listOf("add","edit","delete"))return "invalid"
-    val list=SecurityVault.getPlaylists(c).toMutableList()
-    val pos=if(op=="add") -1 else list.indexOfFirst { tag(it.id)==q.optString("id") }
-    val old=list.getOrNull(pos)
-    if(op!="add"){
-      if(old==null || list.count{it.id==old.id}!=1)return "changed"
-      val result=TvLists07.verify(c,old.id,q.optString("pin"))
-      if(result!="ok")return result
-      if(!valid())return "expired"
-      if(op=="delete")return if(TvLists07.remove(c,old)) "ok" else "changed"
-    }
-    val t=q.optString("type");val n=q.optString("name").trim();val url=q.optString("url").trim()
-    val u=q.optString("user");val pw=q.optString("pass");val mac=q.optString("mac").trim()
-    val pin=q.optString("newPin")
-    if(t !in listOf("stalker","xtream","m3u") || n.isEmpty() || n.length>80 || n.any { it<' ' || it=='<' || it=='>' }) return "invalid"
-    if(url.length>1600 || !url.matches(Regex("https?://[^\\s]+")) || android.net.Uri.parse(url).host.isNullOrBlank())return "invalid"
-    if(t=="xtream" && (u.isBlank() || pw.isBlank()))return "invalid"
-    if(t=="stalker" && !Regex("(?i)([a-f0-9]{2}[:-]?){5}[a-f0-9]{2}").matches(mac))return "invalid"
-    if(pin.isNotEmpty() && !pin.matches(Regex("[0-9]{4}")))return "invalid"
-    if(list.withIndex().any{ (i,p) -> i!=pos && p.type.equals(t,true) && p.serverUrl.trim()==url && when(t){"stalker"->p.macAddress.equals(mac,true);"xtream"->p.username==u;else->true} })return "duplicate"
-    val id=old?.id ?: java.util.UUID.randomUUID().toString()
-    val record=if(old==null || pin.isNotEmpty()) TvLists07.protect(pin) else null
-    if(!valid() || SecurityVault.getPlaylists(c)!=list)return "changed"
-    val item=PlaylistConfig(id,n,t,url,u,pw,mac,old?.epgUrl ?: "")
-    if(record!=null && !TvLists07.prefs(c).edit().putString(TvLists07.key(id),record).commit())return "error"
-    if(pos<0) list.add(item) else list[pos]=item
-    SecurityVault.savePlaylists(c,list)
-    if(pos<0)SecurityVault.setActiveIndex(c,list.lastIndex)
-    IptvRepository.clearAllCache();return "ok"
-  }
-  private fun replies(id:String,code:String):List<String>{
-    val chunks=mutableListOf(org.json.JSONArray());var size=0
-    val active=SecurityVault.getActiveIndex(ctx07)
-    SecurityVault.getPlaylists(ctx07).forEachIndexed { i,p ->
-      val protection=TvLists07.prefs(ctx07).getString(TvLists07.key(p.id),null)
-      val type=if(p.type.lowercase() in listOf("xtream","stalker","m3u"))p.type.lowercase() else "m3u"
-      val label=if(p.name.contains("://") || p.name.contains("password=",true)) "TV ${i+1}" else p.name.take(80)
-      val row=org.json.JSONObject().put("id",tag(p.id)).put("name",label).put("type",type).put("locked",protection!="free").put("legacy",protection==null).put("active",i==active)
-      val n=row.toString().toByteArray().size+1
-      if(size+n>2400){chunks.add(org.json.JSONArray());size=0}; chunks.last().put(row);size+=n
-    }
-    return chunks.mapIndexed { i,arr -> TvLists07.b64(crypt(org.json.JSONObject().put("rid",id).put("code",code).put("page",i).put("total",chunks.size).put("items",arr).toString().toByteArray(),true)) }
-  }
-  private fun receive(line:String){
-    if(!valid() || line.length>8192)return
-    val ev=org.json.JSONObject(line);if(ev.optString("event")!="message")return
-    val q=org.json.JSONObject(String(crypt(TvLists07.bytes(ev.getString("message")),false),Charsets.UTF_8))
-    val id=q.getString("rid"); if(!id.matches(Regex("[A-Za-z0-9_-]{22}")) || seen.containsKey(id) || seen.size>=100)return
-    seen[id]=emptyList()
-    val code=try{action(q)}catch(_:Exception){"error"}
-    val chunks=replies(id,code)
-    for(data in chunks){
-      if(!valid())return
-      val req=okhttp3.Request.Builder().url(outbox).post(okhttp3.RequestBody.create(null as okhttp3.MediaType?,data.toByteArray())).build()
-      val call=net.newCall(req);sending=call
-      call.execute().use { if(!it.isSuccessful) return }
-    }
-  }
-  suspend fun watch() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    while(valid()){
-      try {
-        val req=okhttp3.Request.Builder().url(inbox+"/json?since=5m").build()
-        val call=net.newCall(req);listening=call
-        if(!valid())break
-        call.execute().use { resp ->
-          if(resp.isSuccessful)resp.body?.charStream()?.buffered()?.use { reader ->
-            while(valid()){
-              val line=reader.readLine() ?: break
-              try{receive(line)}catch(_:Exception){}
-            }
-          }
-        }
-      }catch(_:java.io.IOException){}
-      if(valid())kotlinx.coroutines.delay(3500L)
-    }
-  }
-}
+internal object TvLists07 { @Volatile var lastPlayed = "" }

@@ -258,7 +258,7 @@ class MainTiviActivity : AppCompatActivity() {
   private fun goFull(pos: Int) {
     openingFull = true
     PlayerSession.currentIndex = pos
-    startActivity(Intent(this, FullPlayerActivity::class.java))
+    startActivity(Intent(this, FullPlayerActivity::class.java).putExtra("omiga.content08",mode.toString()))
     overridePendingTransition(0, 0)
   }
   override fun onResume() {
@@ -546,6 +546,17 @@ class MediaDetailActivity : AppCompatActivity() {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class FullPlayerActivity : AppCompatActivity() {
+  private var cinema08:Cinema08?=null
+  private var request08=0L
+  override fun dispatchKeyEvent(event:android.view.KeyEvent):Boolean {
+    if(cinema08?.key(event)==true)return true
+    return super.dispatchKeyEvent(event)
+  }
+  private fun stopCinema08(){
+    request08++
+    cinema08?.close();cinema08=null
+  }
+
   private var player: ExoPlayer? = null
   private lateinit var pv: PlayerView; private lateinit var hud: RelativeLayout; private lateinit var quranBox: View
   private lateinit var liveOsdBar: View; private lateinit var netflixOsdBox: View
@@ -584,6 +595,7 @@ class FullPlayerActivity : AppCompatActivity() {
         }
         if (hud.visibility == View.VISIBLE) btnPlayPause.text = if (p.isPlaying) "⏸" else "▶"
       }
+      cinema08?.tick()
       hh.postDelayed(this, 1000L)
     }
   }
@@ -693,12 +705,14 @@ class FullPlayerActivity : AppCompatActivity() {
         val code = arrayOf("", "ar", "fr", "en")[w]; val lbl = opts[w]
         val curTitle = PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)?.name ?: ""
         lifecycleScope.launch {
-          val sf = IptvRepository.downloadRealSubtitle(this@FullPlayerActivity, curTitle, code)
+          val generation08=request08
+        val sf = IptvRepository.downloadRealSubtitle(this@FullPlayerActivity, curTitle, code)
+        if(generation08!=request08 || isFinishing || isDestroyed)return@launch
           val pos = p.currentPosition
           p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setPreferredTextLanguage(code).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
           if (sf != null) {
             val sc = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(sf)).setMimeType(if (sf.name.endsWith(".vtt")) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP).setLanguage(code).setLabel(lbl).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
-            p.setMediaItem(MediaItem.Builder().setUri(curUrl).setSubtitleConfigurations(listOf(sc)).build(), pos); p.prepare(); p.playWhenReady = true
+            val resume08=p.playWhenReady; p.setMediaItem(MediaItem.Builder().setUri(curUrl).setSubtitleConfigurations(listOf(sc)).build(), pos); p.prepare(); p.playWhenReady = resume08
           }
         }
       } else { val g = groups[w - 4]; p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build() }
@@ -741,6 +755,7 @@ class FullPlayerActivity : AppCompatActivity() {
   }
 
   private fun playCur(force: Boolean) {
+    stopCinema08()
     val l = PlayerSession.channelList; if (l.isEmpty()) { finish(); return }
     val ch = l[PlayerSession.currentIndex.coerceIn(0, l.lastIndex)]
     fallbackTried = false; haramIdx = 0; tvGrp.text = ch.groupName; tvCh.text = ch.name
@@ -773,6 +788,26 @@ class FullPlayerActivity : AppCompatActivity() {
     }
     val lw = ch.streamUrl.lowercase()
     isVodOrSurah = ch.surahNumber > 0 || lw.endsWith(".mp4") || lw.endsWith(".mkv") || lw.endsWith(".avi") || lw.contains("/movie/") || lw.contains("/series/") || ch.epgNow.contains("VOD", true)
+    val serial08=request08
+    val kind08=intent.getStringExtra("omiga.content08").orEmpty()
+    val movie08=kind08=="MOVIES" || kind08=="SERIES"
+    if(movie08 && ch.surahNumber==0 && !standaloneHaram06)isVodOrSurah=true
+    val cinemaMode08=isVodOrSurah && ch.surahNumber==0 && !standaloneHaram06 && kind08!="LIVE" && kind08!="QURAN" && !ch.id.startsWith("q_")
+    if(cinemaMode08){
+      val engine08=player ?: return
+      hh.removeCallbacks(hideRun);hud.visibility=View.GONE;leftDrawer.visibility=View.GONE
+      val epPattern08=Regex("""(?i)(?:s\s*\d+\s*[-. ]*e\s*\d+|episode\s*\d+|الحلقة\s*[0-9٠-٩]+|\bep\.?\s*\d+)""")
+      val series08=kind08=="SERIES" || lw.contains("/series/") || epPattern08.containsMatchIn(ch.name)
+      val queue08=if(series08 && l.size in 2..3000 && l.all{it.surahNumber==0 && it.streamUrl.isNotBlank() &&
+        (it.streamUrl.contains("/series/",true) || epPattern08.containsMatchIn(it.name) || (kind08=="SERIES" && !it.isSeriesItem))}) l.map{it.name} else emptyList()
+      val cur08=PlayerSession.currentIndex
+      val identity08=listOf(ch.playlist?.id.orEmpty(),ch.id,ch.name,ch.streamUrl.substringBefore('?')).joinToString("\u0000")
+      cinema08=Cinema08(this,pv,engine08,ch.name,identity08,queue08,cur08,{i->
+        if(request08==serial08 && PlayerSession.channelList===l && i in queue08.indices && i in l.indices && !isFinishing){
+          PlayerSession.currentIndex=i;playCur(true)
+        }
+      },{showSubs()})
+    }
     liveOsdBar.visibility = if (isVodOrSurah) View.GONE else View.VISIBLE
     netflixOsdBox.visibility = if (isVodOrSurah) View.VISIBLE else View.GONE
 
@@ -787,14 +822,18 @@ class FullPlayerActivity : AppCompatActivity() {
 
     showHud()
     lifecycleScope.launch {
-      curUrl = IptvRepository.resolvePlayableUrl(ch)
+      val resolved08=IptvRepository.resolvePlayableUrl(ch)
+      if(serial08!=request08 || isFinishing || isDestroyed)return@launch
+      curUrl=resolved08
       val format = if (ch.id in setOf("q_makkah", "q_madinah", "quran_makkah_live", "sunnah_madinah_live")) 2 else SecurityVault.getStreamFormatMode(this@FullPlayerActivity)
       loadExo(curUrl, format, force)
+      cinema08?.ready()
     }
   }
 
-  private fun toggleHud() { if (hud.visibility == View.VISIBLE) hud.visibility = View.GONE else showHud() }
+  private fun toggleHud() { cinema08?.let { it.tap(); return }; if (hud.visibility == View.VISIBLE) hud.visibility = View.GONE else showHud() }
   private fun showHud() {
+    cinema08?.let { hud.visibility=View.GONE;it.show();return }
     tvClk.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()); hud.visibility = View.VISIBLE
     if (isVodOrSurah) btnPlayPause.requestFocus() else findViewById<Button>(R.id.btnLiveNextCh).requestFocus()
     hh.removeCallbacks(hideRun); hh.postDelayed(hideRun, 5000L)
@@ -824,7 +863,7 @@ class FullPlayerActivity : AppCompatActivity() {
         it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setMinVideoSize(1280,720).build()
       }
       fullRetry05.start05(it) }; playCur(false); hh.post(progRun) }
-  override fun onStop() { super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); closeHaram06(); OmigaViews05.leave(pv); if (!standaloneHaram06 && isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
+  override fun onStop() { stopCinema08(); super.onStop(); hh.removeCallbacks(hideRun); hh.removeCallbacks(hideDrawerRun); hh.removeCallbacks(progRun); fullRetry05.stop05(); player?.removeListener(errL); closeHaram06(); OmigaViews05.leave(pv); if (!standaloneHaram06 && isVodOrSurah) { player?.pause(); PlayerSession.playingUrl = "" } }
 }
 
 // OMIGA_PLAYER_05. All calls come from the main looper. Never hold an Activity globally.
