@@ -86,8 +86,9 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
     private fun surface(c:Int)=GradientDrawable().apply{setColor(c);cornerRadius=dp(8).toFloat()}
     private fun paint(v:View,on:Boolean){
         if(v===seek){seek.thumbTintList=android.content.res.ColorStateList.valueOf(if(on) Color.WHITE else red);seek.scaleY=if(on)1.4f else 1f;return}
-        (v as TextView).setTextColor(if(on)Color.BLACK else Color.WHITE)
-        v.background=surface(if(on)Color.WHITE else 0x30ffffff)
+        (v as TextView).setTextColor(if(on)0xffffd454.toInt() else Color.WHITE)
+        v.setBackgroundColor(Color.TRANSPARENT)
+        v.scaleX=if(on)1.16f else 1f;v.scaleY=v.scaleX
     }
     private fun wire(v:View){
         v.isFocusable=true;v.isFocusableInTouchMode=true;paint(v,false)
@@ -95,7 +96,8 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
     }
     private fun button(text:String, action:()->Unit):TextView{
         val b=Symbol09(text);wire(b);buttons.add(b)
-        row.addView(b,LP(dp(46),dp(44)).apply{setMargins(dp(2),dp(1),dp(2),dp(1))})
+        if(row.childCount>0)row.addView(View(a).apply{isFocusable=false;isClickable=false},LP(0,1,1f))
+        row.addView(b,LP(dp(42),dp(44)))
         b.setOnClickListener{cancelNext();show(b);action()};return b
     }
     init {
@@ -120,7 +122,16 @@ internal class Cinema08(val a:Activity,val pv:PlayerView,val p:Player,val title:
             override fun onProgressChanged(b:SeekBar,n:Int,user:Boolean){if(user && canSeek()){pending=n*p.duration/10000;pos.text=fmt(pending);if(!dragging)commit()}}
             override fun onStopTrackingTouch(b:SeekBar){dragging=false;commit();show(seek)}
         })
-        scroll.isHorizontalScrollBarEnabled=false;scroll.isFocusable=false;scroll.addView(row);panel.addView(scroll,LP(-1,dp(46)))
+        scroll.isFillViewport=true;scroll.isHorizontalScrollBarEnabled=false;scroll.isFocusable=false;scroll.addView(row);panel.addView(scroll,LP(-1,dp(46)))
+        scroll.addOnLayoutChangeListener { _,l,_,r,_,_,_,_,_ ->
+            val w=r-l
+            if(w>0 && buttons.isNotEmpty()){
+                val targetWidth=(w/buttons.size).coerceIn(dp(28),dp(42))
+                buttons.forEach{button->if(button.layoutParams.width!=targetWidth){
+                    val lp=button.layoutParams;lp.width=targetWidth;button.layoutParams=lp
+                }}
+            }
+        }
         play=button("تشغيل"){toggle()};button("−10 ث"){skip(-1,0);commit()};button("+10 ث"){skip(1,0);commit()}
         if(episodes.isNotEmpty()){
             if(next)button("التالية"){go(index+1)}

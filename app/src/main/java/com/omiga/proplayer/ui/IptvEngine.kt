@@ -52,7 +52,7 @@ object IptvRepository {
   private const val MAG_UA = "Mozilla/5.0 (QtEmbedded; U; Linux; C) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
 
   // Single early snapshot, valid only for the identical fetch task. Never saved to disk.
-  @Volatile private var first09:Pair<kotlinx.coroutines.Job,List<StreamChannel>>?=null
+  private val previews10=java.util.concurrent.ConcurrentHashMap<kotlinx.coroutines.Job,List<StreamChannel>>()
   private fun readLive09(url09:String,ua09:String,cat09:Thread,keys09:Set<String>,
       emit09:(List<StreamChannel>)->Unit, row09:(JSONObject,Int)->StreamChannel): List<StreamChannel> {
     val req09=Request.Builder().url(url09).header("User-Agent",ua09).header("Accept-Encoding","gzip").build()
@@ -69,7 +69,7 @@ object IptvRepository {
       val waiting09=ArrayList<JSONObject>()
       fun accept09(v09:JSONObject){
         rows09.add(row09(v09,rows09.size))
-        if(rows09.size==64 || rows09.size==512)emit09(rows09)
+        if(rows09.size==24 || rows09.size==128 || rows09.size==512)emit09(rows09)
       }
       fun drain09(){
         if(waiting09.isNotEmpty()){
@@ -114,7 +114,7 @@ object IptvRepository {
       memCache.clear()
       omigaInflight.clear()
       omigaReport02 = null
-      first09 = null
+      previews10.clear()
     }
     expiryCache.clear()
     stalkerCache.clear()
@@ -263,7 +263,7 @@ object IptvRepository {
 
   // OMIGA_FAST_03: read the live array without building a full JSON object tree.
   private fun omigaRows03(r: android.util.JsonReader, groups: Map<String,String>,
-                          origin: String, pl: PlaylistConfig): ArrayList<StreamChannel> {
+                          origin: String, pl: PlaylistConfig, emit10:(List<StreamChannel>)->Unit = {}): ArrayList<StreamChannel> {
     val rows = ArrayList<StreamChannel>(2048)
     r.beginArray()
     var pos = 0
@@ -305,14 +305,15 @@ object IptvRepository {
       rows.add(StreamChannel(id ?: i.toString(), number ?: (i+1), title ?: "CH ${i+1}",
           normalizeStalkerLogo(logo,origin), grp, stream, "Live Broadcast HD", grp,
           isStalkerCmd = true, playlist = pl))
+      if(rows.size==24 || rows.size==128 || rows.size==512)emit10(rows)
     }
     r.endArray()
     return rows
   }
 
   private fun omigaBody03(r: android.util.JsonReader, groups: Map<String,String>,
-                          origin: String, pl: PlaylistConfig, nested: Boolean): ArrayList<StreamChannel>? {
-    if (r.peek() == android.util.JsonToken.BEGIN_ARRAY) return omigaRows03(r, groups, origin, pl)
+                          origin: String, pl: PlaylistConfig, nested: Boolean, emit10:(List<StreamChannel>)->Unit = {}): ArrayList<StreamChannel>? {
+    if (r.peek() == android.util.JsonToken.BEGIN_ARRAY) return omigaRows03(r, groups, origin, pl, emit10)
     if (r.peek() != android.util.JsonToken.BEGIN_OBJECT) return null
     r.beginObject()
     var result: ArrayList<StreamChannel>? = null
@@ -320,8 +321,8 @@ object IptvRepository {
       val key = r.nextName()
       if (key == "data" || key == (if (nested) "channels" else "js")) {
         if (result != null) return null
-        result = if (nested) omigaRows03(r, groups, origin, pl)
-                 else omigaBody03(r, groups, origin, pl, true) ?: return null
+        result = if (nested) omigaRows03(r, groups, origin, pl, emit10)
+                 else omigaBody03(r, groups, origin, pl, true, emit10) ?: return null
       } else r.skipValue()
     }
     r.endObject()
@@ -329,10 +330,10 @@ object IptvRepository {
   }
 
   private fun omigaRead03(body: String, groups: Map<String,String>, origin: String,
-                          pl: PlaylistConfig): ArrayList<StreamChannel>? {
+                          pl: PlaylistConfig, emit10:(List<StreamChannel>)->Unit = {}): ArrayList<StreamChannel>? {
     return try {
       android.util.JsonReader(java.io.StringReader(cleanJsonBody(body))).use { reader ->
-        val rows = omigaBody03(reader, groups, origin, pl, false)
+        val rows = omigaBody03(reader, groups, origin, pl, false, emit10)
         if (reader.peek() == android.util.JsonToken.END_DOCUMENT) rows else null
       }
     } catch (_: Exception) { null }
@@ -341,7 +342,7 @@ object IptvRepository {
   // OMIGA_PIPE04: parse while reading. Retain wire bytes only for same-response fallback.
   private fun omigaPipe04(url: String, headers: Map<String,String>, ua: String,
                           groups: Map<String,String>, origin: String, pl: PlaylistConfig,
-                          probe: OmigaProbe02): Pair<ArrayList<StreamChannel>?, String> {
+                          probe: OmigaProbe02, emit10:(List<StreamChannel>)->Unit = {}): Pair<ArrayList<StreamChannel>?, String> {
     val rb = Request.Builder().url(url).header("User-Agent", ua).header("Accept-Encoding", "gzip")
     headers.forEach { (k,v) -> rb.header(k,v) }
     client.newCall(rb.build()).execute().use { resp ->
@@ -357,7 +358,7 @@ object IptvRepository {
           android.util.JsonReader(decoded04(body.source().peek().inputStream())).use { r ->
             r.peek()
             probe.mark("T")
-            val batch = omigaBody03(r, groups, origin, pl, false)
+            val batch = omigaBody03(r, groups, origin, pl, false, emit10)
             if (r.peek() == android.util.JsonToken.END_DOCUMENT) batch else null
           }
         } catch (_: Exception) { null }
@@ -387,7 +388,7 @@ object IptvRepository {
     return if (report.first.get() === items) report.second else null
   }
 
-  private fun fetchStalkerUniversal(pl: PlaylistConfig, mode: ContentMode, probe02: OmigaProbe02 = OmigaProbe02()): List<StreamChannel> {
+  private fun fetchStalkerUniversal(pl: PlaylistConfig, mode: ContentMode, probe02: OmigaProbe02 = OmigaProbe02(), emit10:(List<StreamChannel>)->Unit = {}): List<StreamChannel> {
     var sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, false)
     if (sess.token.isEmpty()) sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
     val ep = sess.endpoint; val h = sess.headers; val origin = sess.baseOrigin; val tk = sess.token
@@ -414,6 +415,7 @@ object IptvRepository {
             val cmd = v.optString("cmd").ifEmpty { "movie ${v.optString("id")}" }
             out.add(StreamChannel(v.optString("id", "${out.size}"), out.size + 1, v.optString("name", v.optString("o_name", "VOD")), pic, grp, cmd, "4K VOD", grp, isStalkerCmd = true, playlist = pl))
           }
+          if(out.isNotEmpty())emit10(out)
         } catch (_: Exception) { break }
       }
       return out
@@ -434,7 +436,7 @@ object IptvRepository {
     var fastPath03 = false
     var piped04 = false
     try {
-      val (batch04, rawAll) = omigaPipe04("$ep?type=itv&action=get_all_channels&force_ch_link_check=0&token=$tk&JsHttpRequest=1-xml", h, MAG_UA, genreMap, origin, pl, probe02)
+      val (batch04, rawAll) = omigaPipe04("$ep?type=itv&action=get_all_channels&force_ch_link_check=0&token=$tk&JsHttpRequest=1-xml", h, MAG_UA, genreMap, origin, pl, probe02, emit10)
       if (batch04 != null) {
         out.addAll(batch04)
         piped04 = true
@@ -442,7 +444,7 @@ object IptvRepository {
         if (rawAll.contains("Authorization failed", true)) {
           sess = stalkerHandshakeUniversal(pl.serverUrl, pl.macAddress, true)
         }
-        val rows03 = omigaRead03(rawAll, genreMap, origin, pl)
+        val rows03 = omigaRead03(rawAll, genreMap, origin, pl, emit10)
         if (rows03 != null) {
           out.addAll(rows03)
           fastPath03 = true
@@ -454,6 +456,7 @@ object IptvRepository {
             val cmd = c.optString("cmd").ifEmpty { c.optString("url") }
             val logo = normalizeStalkerLogo(c.optString("logo"), origin)
             if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "$i"), c.optInt("number", i + 1), c.optString("name", "CH ${i + 1}"), logo, grp, cmd, "Live Broadcast HD", grp, isStalkerCmd = true, playlist = pl))
+              if(out.size==24 || out.size==128 || out.size==512)emit10(out)
           }
         }
       }
@@ -474,6 +477,7 @@ object IptvRepository {
               val logo = normalizeStalkerLogo(c.optString("logo"), origin)
               if (cmd.isNotEmpty()) out.add(StreamChannel(c.optString("id", "${out.size}"), c.optInt("number", out.size + 1), c.optString("name", "CH ${out.size + 1}"), logo, gName, cmd, "Live Broadcast HD", gName, isStalkerCmd = true, playlist = pl))
             }
+            if(out.isNotEmpty())emit10(out)
           } catch (_: Exception) { break }
         }
       }
@@ -820,17 +824,17 @@ object IptvRepository {
           val owner09=coroutineContext[kotlinx.coroutines.Job]
           var sent09=false
           val previewJob09:(List<StreamChannel>)->Unit={ initial09 ->
-            if(!sent09 && mode==ContentMode.LIVE && owner09!=null){
+            if(!sent09 && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES) && owner09!=null){
               val clean09=FamilyShield.filterCleanStreams(initial09.toList())
               if(clean09.isNotEmpty()) synchronized(omigaInflight){
-                if(omigaInflight[cacheKey]===owner09){first09=Pair(owner09,clean09);sent09=true}
+                if(omigaInflight[cacheKey]===owner09){previews10[owner09]=clean09;sent09=true}
               }
             }
           }
           val rawFetched = try {
             when (pl.type.lowercase()) {
               "xtream" -> fetchXtream(pl, mode, previewJob09)
-              "stalker" -> fetchStalkerUniversal(pl, mode, probe02)
+              "stalker" -> fetchStalkerUniversal(pl, mode, probe02, previewJob09)
               else -> fetchM3uStreamed(pl, mode, previewJob09)
             }
           } catch (_: Exception) { emptyList() }
@@ -851,20 +855,20 @@ object IptvRepository {
         task.invokeOnCompletion {
           synchronized(omigaInflight) {
             if (omigaInflight[cacheKey] === task) omigaInflight.remove(cacheKey)
-            if(first09?.first===task)first09=null
+            previews10.remove(task)
           }
         }
       }
     }
     job.start()
-    if(preview09!=null && mode==ContentMode.LIVE && !pl.type.equals("stalker",true)){
+    if(preview09!=null && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES)){
       while(!job.isCompleted){
-        val peek09=first09
-        if(peek09!=null && peek09.first===job){
-          withContext(Dispatchers.Main){if(first09===peek09 && !job.isCompleted)preview09(peek09.second)}
+        val peek09=previews10[job]
+        if(peek09!=null){
+          withContext(Dispatchers.Main){if(previews10[job]===peek09 && !job.isCompleted)preview09(peek09)}
           break
         }
-        kotlinx.coroutines.delay(125L)
+        kotlinx.coroutines.delay(80L)
       }
     }
     job.await()
@@ -919,10 +923,10 @@ object IptvRepository {
         }
       } catch (_: Exception) {}
     }
-    if(mode==ContentMode.LIVE){
+    if(mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES){
       catsThread.start()
       return try {
-        readLive09("$host/player_api.php?username=$u&password=$p&action=$sAct","VLC/3.0.20 LibVLC/3.0.20",catsThread,setOf("category_id","category_name","cover","group_title","name","stream_icon","stream_id"),firstBatch09){o,i->
+        readLive09("$host/player_api.php?username=$u&password=$p&action=$sAct","VLC/3.0.20 LibVLC/3.0.20",catsThread,setOf("category_id","category_name","container_extension","cover","group_title","name","series_id","stream_icon","stream_id"),firstBatch09){o,i->
       val name = o.optString("name", "Item ${i + 1}")
       val cid = o.optString("category_id").trim()
       val directCat = o.optString("category_name", o.optString("group_title", "")).trim()
@@ -932,7 +936,11 @@ object IptvRepository {
         else -> inferGroupFromName(name)
       }
       val logo = o.optString("stream_icon", o.optString("cover", ""))
-        val sid = o.optString("stream_id"); StreamChannel(sid, i + 1, name, logo, grp, "$host/live/${pl.username}/${pl.password}/$sid.ts", "Live Broadcast HD", grp, playlist = pl)
+        when (mode) {
+        ContentMode.SERIES -> StreamChannel(o.optString("series_id"), i + 1, name, logo, grp, o.optString("series_id"), "Series", grp, isSeriesItem = true, playlist = pl)
+        ContentMode.MOVIES -> { val sid = o.optString("stream_id"); val ext = o.optString("container_extension", "mp4").takeIf { it.isNotEmpty() && it != "null" } ?: "mp4"; StreamChannel(sid, i + 1, name, logo, grp, "$host/movie/${pl.username}/${pl.password}/$sid.$ext", "Movie 4K", grp, playlist = pl) }
+        else -> { val sid = o.optString("stream_id"); StreamChannel(sid, i + 1, name, logo, grp, "$host/live/${pl.username}/${pl.password}/$sid.ts", "Live Broadcast HD", grp, playlist = pl) }
+        }
         }
       }finally{catsThread.join()}
     }
@@ -992,7 +1000,7 @@ object IptvRepository {
           val ser = lw.contains("/series/") || OMIGA_SE_RX.containsMatchIn(name)
           val ok = when (mode) { ContentMode.MOVIES -> vod && !ser; ContentMode.SERIES -> ser; else -> !vod && !ser }
           if (ok) out.add(StreamChannel("m_$idx", idx++, name.ifEmpty { "Channel $idx" }, logo, grp, t, if (vod) "Movie" else "Live HD", grp, playlist = pl))
-          if(ok && mode==ContentMode.LIVE && (out.size==64 || out.size==512))firstBatch09(out)
+          if(ok && (mode==ContentMode.LIVE || mode==ContentMode.MOVIES || mode==ContentMode.SERIES) && (out.size==24 || out.size==128 || out.size==512))firstBatch09(out)
           name = ""
         }
         line = br.readLine()

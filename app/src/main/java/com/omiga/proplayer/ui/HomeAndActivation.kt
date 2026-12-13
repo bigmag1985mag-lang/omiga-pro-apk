@@ -145,16 +145,13 @@ class HomeActivity : AppCompatActivity() {
   private var heroIdx = 0
 
   private val heroMovies = listOf(
-    "MÁQUINAS MORTAIS • 4K UHD Cinema" to R.drawable.hero_4k_1,
+    "Ice Sword" to R.drawable.hero_4k_1,
     "AVATAR • Pandora 4K IMAX" to R.drawable.hero_4k_2,
-    "AVENGERS: ENDGAME • 4K Ultra HD" to R.drawable.hero_4k_4,
-    "MÁQUINAS MORTAIS • Action Sci-Fi 4K" to R.drawable.hero_4k_5,
-    "THE DARK KNIGHT • Batman 4K" to R.drawable.hero_4k_6,
+    "Rome" to R.drawable.hero_4k_6,
     "AVATAR: THE WAY OF WATER • 4K UHD" to R.drawable.hero_4k_7,
-    "THE BATMAN RISES • 4K Cinema" to R.drawable.hero_4k_9,
-    "MÁQUINAS MORTAIS • Epic 4K" to R.drawable.hero_4k_10,
+    "Ice Sword" to R.drawable.hero_4k_10,
     "AVATAR: FIRE & ASH • 4K HDR" to R.drawable.hero_4k_11,
-    "THE AVENGERS • Marvel 4K UHD" to R.drawable.hero_4k_12
+    "Rome" to R.drawable.hero_4k_12
   )
   private val h = Handler(Looper.getMainLooper())
   private val clockRun = object : Runnable {
@@ -291,9 +288,9 @@ class HomeActivity : AppCompatActivity() {
       if (pls.isNotEmpty()) {
         val pl = pls[SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)]
         lifecycleScope.launch {
-          kotlinx.coroutines.delay(1500L)
+          kotlinx.coroutines.delay(4000L)
           if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
-          val latest = IptvRepository.fetchStreams(pl, ContentMode.MOVIES).filter { it.logo.startsWith("http") }.take(14)
+          val latest = IptvRepository.fetchStreams(pl, ContentMode.MOVIES).asSequence().filter { it.logo.startsWith("http") }.take(14).toList()
           if (latest.isNotEmpty()) {
             tvHistLabel.visibility = View.VISIBLE; rvHist.visibility = View.VISIBLE
             tvHistLabel.text = "أحدث الإضافات في اشتراكك • Recently Added"

@@ -212,6 +212,7 @@ class MainTiviActivity : AppCompatActivity() {
   private fun loadStreams() {
     val generationNow09=++generation09
     val modeNow09=mode
+    val vod10=modeNow09==ContentMode.MOVIES || modeNow09==ContentMode.SERIES
     val started09=android.os.SystemClock.elapsedRealtime()
     var firstAt09=-1L
     var early09:List<StreamChannel>?=null
@@ -231,13 +232,13 @@ class MainTiviActivity : AppCompatActivity() {
     tvHeader.text = if (mode == ContentMode.QURAN) "📖 القرآن الكريم" else "${pl?.name} • ${mode.name}"
     lifecycleScope.launch {
       val fetched = IptvRepository.fetchStreams(pl, modeNow09, preview09 = { batch09 ->
-        if(generationNow09==generation09 && mode==ContentMode.LIVE && !isFinishing && !isDestroyed &&
+        if(generationNow09==generation09 && mode==modeNow09 && (mode==ContentMode.LIVE || vod10) && !isFinishing && !isDestroyed &&
           !openingFull && batch09.isNotEmpty() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
           firstAt09=android.os.SystemClock.elapsedRealtime()-started09
           early09=batch09;curList=batch09;allList=batch09
           PlayerSession.allFetchedChannels=batch09;PlayerSession.currentIndex=0
           tvTitle.text=batch09.first().name
-          tvExpiry.text="تحميل بقية القنوات…"
+          if(!vod10)tvExpiry.text="تحميل بقية القنوات…"
           refreshLists()
         }
       })
@@ -254,18 +255,22 @@ class MainTiviActivity : AppCompatActivity() {
           omigaExpiryTicket != expiryRequest) return@launch
 
       if(generationNow09!=generation09 || mode!=modeNow09 || isFinishing || isDestroyed)return@launch
-      if(modeNow09==ContentMode.LIVE){
+      if(modeNow09==ContentMode.LIVE || vod10){
         val elapsed09=android.os.SystemClock.elapsedRealtime()-started09
         if(firstAt09<0 && fetched.isNotEmpty())firstAt09=elapsed09
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
           val firstText09=if(firstAt09<0)"--" else "${firstAt09/1000}.${firstAt09%1000/100}"
-          android.widget.Toast.makeText(this@MainTiviActivity,"T09  First ${firstText09}s   Total ${elapsed09/1000}.${elapsed09%1000/100}s   N ${fetched.size}",android.widget.Toast.LENGTH_LONG).show()
+          android.widget.Toast.makeText(this@MainTiviActivity,"T10 ${modeNow09}  First ${firstText09}s   Total ${elapsed09/1000}.${elapsed09%1000/100}s   N ${fetched.size}",android.widget.Toast.LENGTH_LONG).show()
         }
         if(early09!=null && fetched.isEmpty()){tvExpiry.text="تعذّر إكمال القائمة، أعد التحديث";return@launch}
-        if(early09!=null && openingFull){
+        if(early09!=null && !vod10 && openingFull){
           while(openingFull && !isDestroyed && !isFinishing && generationNow09==generation09)kotlinx.coroutines.delay(300L)
           if(generationNow09!=generation09 || isFinishing || isDestroyed)return@launch
         }
+      }
+      if(vod10 && early09!=null){
+        while(!isFinishing && !isDestroyed && generationNow09==generation09 && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))kotlinx.coroutines.delay(250L)
+        if(generationNow09!=generation09 || mode!=modeNow09 || isFinishing || isDestroyed)return@launch
       }
       allList = fetched; PlayerSession.allFetchedChannels = fetched
       grpAdapter.submit(grps); curList = initialSlice; refreshLists()
