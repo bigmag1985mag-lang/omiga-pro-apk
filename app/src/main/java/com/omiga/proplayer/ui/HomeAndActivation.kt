@@ -377,6 +377,7 @@ class HomeActivity : AppCompatActivity() {
   }
 
   override fun onPause() { super.onPause(); h.removeCallbacks(clockRun); h.removeCallbacks(heroSlideRun) }
+  override fun onStop() { if(android.os.Build.VERSION.SDK_INT>=28)com.omiga.proplayer.torrentexperiment.TorrentPilot.stopFor(this); super.onStop() }
 
   private fun askPinIfLocked(ok: () -> Unit) {
     if (SecurityVault.getPinHash(this).isEmpty()) { ok(); return }
@@ -622,7 +623,7 @@ private object Public16 {
   private const val sc="https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club"
   private val codes=mapOf("NETFLIX" to "nfx","PRIME" to "amp","HBO" to "hbm","DISNEY" to "dnp","SHAHID" to "sha","CRUNCHY" to "cru")
   data class Item(val id:String,val movie:Boolean,val title:String,val image:String,val year:String,val info:String,val rating:String){val type get()=if(movie)"movie" else "series"}
-  data class Link(val name:String,val url:String,val direct:Boolean)
+  data class Link(val name:String,val url:String,val direct:Boolean,val torrent:Boolean=false,val fileIndex:Int?=null)
   data class Add(val key:String,val root:String,val name:String,val version:String,val resources:String,val on:Boolean,val cats:List<String>){
     fun has(tag:String)=tag in resources.split(',')
     fun encode()=org.json.JSONObject().put("key",key).put("root",root).put("name",name).put("version",version).put("resources",resources).put("enabled",on).put("cats",org.json.JSONArray(cats))
@@ -682,13 +683,16 @@ private object Public16 {
   }
   fun settings(a:android.app.Activity,normal:()->Unit){menu(a,"إعدادات OMIGA PRO",listOf("الإعدادات العامة",title)){if(it==0)normal() else manage(a)}}
   fun manage(a:android.app.Activity){
-    val l=list(a);val actions=listOf("＋ إضافة رابط manifest.json","تحديث بيانات المكتبات عند فتحها","استعادة الإضافات الافتراضية","حول المصادر والخصوصية")
+    val l=list(a);val actions=listOf("＋ إضافة رابط manifest.json","تحديث بيانات المكتبات عند فتحها","استعادة الإضافات الافتراضية","حول المصادر والخصوصية","اختبار التورنت — فيلم حر")
     menu(a,title,actions+l.map{(if(it.on)"●  " else "○  ")+it.name+"   •   "+it.version}){i->when(i){
       0->{if(l.size>=10){note(a,"الحد الأقصى عشر إضافات");return@menu};val field=android.widget.EditText(a).apply{hint="https://…/manifest.json";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI;setSingleLine(true);textDirection=3}
         android.app.AlertDialog.Builder(a).setTitle("إضافة عامة موثوقة • دون كلمات مرور أو مفاتيح").setView(field).setPositiveButton("فحص"){_,_->val url=field.text.toString().trim();if(!url.endsWith("/manifest.json") || !safe(url) || '?' in url)note(a,"أدخل رابط HTTPS عامًا ينتهي بـ /manifest.json") else verify(a,url.removeSuffix("/manifest.json"),null)}.setNegativeButton("رجوع",null).show()}
       1->{save(a,l);note(a,"سيتم التحديث عند فتح المنصة")}
       2->android.app.AlertDialog.Builder(a).setMessage("حذف الإضافات المخصّصة وإعادة الإضافات الثلاث؟").setPositiveButton("استعادة"){_,_->save(a,built)}.setNegativeButton("إلغاء",null).show()
       3->android.app.AlertDialog.Builder(a).setTitle(title).setMessage("Streaming Catalogs • فهارس حسب المنصة وليست اشتراكًا.\nCinemeta • بيانات المواسم والحلقات.\nWatchHub • البحث عن عروض مجانية معلنة حسب البلد.\nتتصل هذه الخدمات بالإنترنت وقد تستقبل عنوان الشبكة ومعرّف العمل. يمكن تعطيلها أو حذفها.\nدعم جزئي لـ Stremio: IMDb، فهارس المنصات الست، meta، stream عبر HTTPS. لا يُثبّت كود خارجي.\nبيانات التوفر والصور بحسب المصدر • JustWatch / TMDB / Cinemeta. هذا التطبيق غير معتمد من هذه الخدمات.").setPositiveButton("حسنًا",null).show()
+      4->{if(android.os.Build.VERSION.SDK_INT<28)note(a,"تجربة التورنت تتطلب Android 9 أو أحدث") else android.app.AlertDialog.Builder(a).setTitle("اختبار التشغيل فقط")
+        .setMessage("سنختبر فيلم Big Buck Bunny الحر، من إنتاج Blender Foundation ورخصة CC BY 3.0. هذا اختبار تقني وليس إضافة إلى مكتبات المنصات. قد يفشل إذا لم يتوفر أقران.")
+        .setNegativeButton("رجوع",null).setPositiveButton("متابعة"){_,_->com.omiga.proplayer.torrentexperiment.TorrentPilot.start(a,"0e876ce2a1a504f849ca72a5e2bc07347b3bc957",null){}}.show()}
       else->{val v=l[i-actions.size];menu(a,v.name+" • "+v.resources,listOf(if(v.on)"تعطيل" else "تفعيل","فحص وتحديث الإضافة","حذف")){k->when(k){
         0->save(a,l.map{if(it==v)v.copy(on=!v.on)else it});1->verify(a,v.root,v)
         else->android.app.AlertDialog.Builder(a).setMessage("حذف ${v.name}؟").setPositiveButton("حذف"){_,_->save(a,l-v)}.setNegativeButton("إلغاء",null).show()
@@ -729,6 +733,8 @@ private object Public16 {
     val out=ArrayList<Link>();var success=false
     for(v in list(a).filter{it.on && it.has("stream")})try{
       val arr=get("${v.root}/stream/$type/$id.json").getJSONArray("streams");success=true
+      if(v.root!=built.last().root) for(t in com.omiga.proplayer.torrentexperiment.AddonTorrentParser.parse(org.json.JSONObject().put("streams",arr)))
+        out.add(Link("تورنت • ${t.name} • ${t.description}".take(240),t.infoHash,false,true,t.fileIndex))
       for(i in 0 until minOf(80,arr.length())){
         val r=arr.getJSONObject(i);val label=clean(r.optString("name",v.name)).take(60);val desc=r.optString("title")+" "+r.optString("description")
         if(Regex("(?i)rent|buy|subscription|trial|premium|اشتراك|شراء|تأجير").containsMatchIn(desc))continue
@@ -739,7 +745,7 @@ private object Public16 {
         if(yt.matches(Regex("[a-zA-Z0-9_-]{11}")))out.add(Link("YouTube • $label","https://www.youtube.com/watch?v=$yt",false))
       }
     }catch(_:Exception){}
-    check(success);return out.distinctBy{it.url}.sortedByDescending{it.direct}
+    check(success);return out.distinctBy{it.url+":"+it.fileIndex}.sortedByDescending{it.direct}
   }
 }
 private class Shelf16(val a:android.app.Activity,val brand:String,val host:android.widget.FrameLayout){
@@ -795,7 +801,7 @@ private class Shelf16(val a:android.app.Activity,val brand:String,val host:andro
   }
   private fun star(item:Public16.Item){val b=!marked(item);prefs.edit().putBoolean("fav_"+item.id,b).apply();show(false);android.widget.Toast.makeText(a,if(b)"حُفظ في مفضلة المنصة" else "أُزيل من مفضلة المنصة",0).show()}
   private var dialog16:android.app.Dialog?=null
-  fun leave(){dialog16?.dismiss();dialog16=null}
+  fun leave(){if(android.os.Build.VERSION.SDK_INT>=28)com.omiga.proplayer.torrentexperiment.TorrentPilot.stopFor(a);dialog16?.dismiss();dialog16=null}
   private fun native16(item:Public16.Item,url:String){
     leave()
     val z=android.app.Dialog(a,android.R.style.Theme_Material_NoActionBar_Fullscreen)
@@ -823,7 +829,8 @@ private class Shelf16(val a:android.app.Activity,val brand:String,val host:andro
     Public16.wait(a,"البحث عن مصادر مشاهدة…",{Public16.links(a,item.type,id)}){links->
       if(links.isEmpty())Public16.note(a,"لم تُرجع المصادر عرضًا مجانيًا متوافقًا لهذا العنوان")
       else Public16.menu(a,"اختر المصدر • تحقّق من التوفر في بلدك",links.map{it.name}){i->val link=links[i]
-        if(link.direct)native16(item,link.url) else try{a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(link.url)));remember(item)}catch(_:Exception){Public16.note(a,"يتطلب هذا المصدر تطبيقًا أو متصفحًا")}
+        if(link.torrent){if(android.os.Build.VERSION.SDK_INT<28)Public16.note(a,"تجربة التورنت تتطلب Android 9 أو أحدث") else com.omiga.proplayer.torrentexperiment.TorrentPilot.start(a,link.url,link.fileIndex){remember(item)}}
+        else if(link.direct)native16(item,link.url) else try{a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(link.url)));remember(item)}catch(_:Exception){Public16.note(a,"يتطلب هذا المصدر تطبيقًا أو متصفحًا")}
       }
     }
   }
