@@ -211,6 +211,7 @@ class HomeActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState); SoundHelper.init(this)
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_home)
+    fitOmigaPhone16(this)
 
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() { NeoDialogs.showExitConfirm(this@HomeActivity) }
@@ -867,4 +868,78 @@ private class Shelf16(val a:android.app.Activity,val brand:String,val host:andro
       }}
     }
   }
+}
+
+// Compact only the phone header. Leave the original TV hierarchy and resources untouched.
+private fun fitOmigaPhone16(activity:android.app.Activity){
+  val cfg=activity.resources.configuration
+  val pm=activity.packageManager
+  val service=activity.getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+  val tv=android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+  if((cfg.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK)==tv || service?.currentModeType==tv ||
+     pm.hasSystemFeature("android.software.leanback") || pm.hasSystemFeature("android.hardware.type.television") ||
+     !pm.hasSystemFeature("android.hardware.touchscreen") || cfg.smallestScreenWidthDp>=600)return
+  val settings=activity.findViewById<android.view.View>(R.id.btnHomeSettings) ?: return
+  val row=settings.parent as? android.widget.LinearLayout ?: return
+  val parent=row.parent as? android.widget.LinearLayout ?: return
+  if(parent.orientation!=1 || row.orientation!=0 || row.childCount!=13)return
+  val expected=intArrayOf(R.id.cardQuran8k,R.id.pillForYou,R.id.cardMainEnter,R.id.cardMovies8k,R.id.cardSeries8k,R.id.btnPlaylistSwitch,R.id.cardFav8k,0,R.id.cardActHub,R.id.cardReloadAll,R.id.cardOwnerInfo,R.id.btnHomeSettings,R.id.tvHomeClock)
+  val views=(0..12).map{row.getChildAt(it)}
+  if(views.indices.any{expected[it]!=0 && views[it].id!=expected[it]})return
+  val labels=(1..6).map{views[it] as android.widget.TextView}
+  val density=activity.resources.displayMetrics.density
+  fun px(dp:Int)=(dp*density+0.5f).toInt()
+  val textSizes=labels.map{it.textSize}
+  val tail=android.widget.LinearLayout(activity).apply{orientation=0;gravity=android.view.Gravity.CENTER_VERTICAL;visibility=8}
+  parent.addView(tail,parent.indexOfChild(row)+1,android.widget.LinearLayout.LayoutParams(-1,px(44)))
+  val clock=views[12] as android.widget.TextView
+  clock.setSingleLine(true);clock.ellipsize=android.text.TextUtils.TruncateAt.END
+  clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,minOf(clock.textSize,13f*density))
+  clock.gravity=android.view.Gravity.CENTER
+  val stamp=kotlin.math.ceil(clock.paint.measureText("00:00 PM").toDouble()).toInt()+px(6)
+  val timeWidth=stamp.coerceIn(px(62),px(84))
+  fun size(v:android.view.View,w:Int,h:Int,end:Int,weight:Float=0f){
+    val lp=android.widget.LinearLayout.LayoutParams(w,h,weight);lp.marginEnd=end;v.layoutParams=lp
+  }
+  val sizes=labels.mapIndexed{i,t->
+    t.minimumWidth=0;t.minWidth=0;t.setSingleLine(true);t.ellipsize=android.text.TextUtils.TruncateAt.END
+    t.setPadding(0,0,0,0);t.gravity=android.view.Gravity.CENTER
+    val s=t.transformationMethod?.getTransformation(t.text,t)?:t.text
+    val natural=android.text.Layout.getDesiredWidth(s,t.paint)
+    maxOf(px(48),kotlin.math.ceil(natural.toDouble()).toInt()+px(if(i>=4)10 else 8))
+  }
+  var lastWidth=-1
+  fun layoutPhone(width:Int){
+    val free=width-row.paddingLeft-row.paddingRight
+    if(free<=0 || free==lastWidth)return
+    lastWidth=free
+    val gap=px(2);val q=px(44);val icon=px(40)
+    val usable=free-q-px(4)-gap*6-px(3)
+    val one=usable-4*(icon+gap)-timeWidth
+    val sum=sizes.sum()
+    val split=one<sum*0.92f || one<6*px(48)
+    if(split && settings.parent===row){
+      for(i in 7..12){row.removeView(views[i]);tail.addView(views[i])}
+    }else if(!split && settings.parent===tail){
+      for(i in 7..12){tail.removeView(views[i]);row.addView(views[i])}
+    }
+    tail.visibility=if(split)0 else 8
+    size(views[0],q,q,px(4))
+    val room=if(split)usable else one
+    val ratio=(room.toFloat()/sum).coerceIn(0.01f,1f)
+    labels.forEachIndexed{i,t->
+      t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,textSizes[i]*ratio.coerceAtLeast(0.86f))
+      size(t,(sizes[i]*ratio).toInt(),px(42),gap,1f)
+    }
+    size(views[7],0,1,0,if(split)1f else 0f)
+    val compact=if(split)minOf(icon,((free-timeWidth-gap*4)/4).coerceAtLeast(1)) else icon
+    for(i in 8..11){
+      val v=views[i];v.minimumWidth=0;v.setPadding(0,0,0,0)
+      if(v is android.widget.TextView){v.minWidth=0;v.gravity=17;v.setSingleLine(true)}
+      size(v,compact,px(40),gap)
+    }
+    size(clock,timeWidth,-2,0)
+  }
+  row.addOnLayoutChangeListener{_,l,_,r,_,_,_,_,_->if(r-l>0 && r-l!=lastWidth+row.paddingLeft+row.paddingRight)row.post{layoutPhone(row.width)}}
+  row.post{layoutPhone(row.width)}
 }
