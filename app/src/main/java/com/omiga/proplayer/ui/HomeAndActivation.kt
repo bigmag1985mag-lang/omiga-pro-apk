@@ -259,7 +259,7 @@ class HomeActivity : AppCompatActivity() {
     bindGtvFocusPop(findViewById(R.id.hubCrunchy)) { openHub("CRUNCHY") }
 
     findViewById<View>(R.id.cardActHub).setOnClickListener { startActivity(Intent(this, ActivationActivity::class.java)) }
-    findViewById<View>(R.id.btnHomeSettings)?.setOnClickListener { UniversalSettingsCenter.open(this) { updateLabel(); refreshHistoryRow() } }; findViewById<View>(R.id.cardOwnerInfo).setOnClickListener {
+    findViewById<View>(R.id.btnHomeSettings)?.setOnClickListener { Public16.settings(this) { UniversalSettingsCenter.open(this) { updateLabel(); refreshHistoryRow() } } }; findViewById<View>(R.id.cardOwnerInfo).setOnClickListener {
       NeoDialogs.showInfo(this, "👑 ${getString(R.string.owner_title)}", "الدعم والاشتراكات:\n📞 ${getString(R.string.owner_phone)}\n\n📟 MAC: ${SecurityVault.getVirtualMac(this)}\n🔑 Device Key: ${SecurityVault.getDeviceKey(this)}")
     }
     findViewById<View>(R.id.cardReloadAll).setOnClickListener {
@@ -429,13 +429,17 @@ class PlatformHubActivity : AppCompatActivity() {
     findViewById<TextView>(R.id.tvHubHeaderTitle).text = spec.title
 
     // تشغيل فيديو الجنيريك الحقيقي بالصوت والصورة الأصلية بملء الشاشة عند فتح التطبيق!
+    var closing16=false
     fun finishIntroAndShowApp() {
+      if(closing16 || isFinishing || isDestroyed)return
+      closing16=true
       if (introOverlay.visibility == View.VISIBLE) {
         introPlayer?.stop(); introPlayer?.release(); introPlayer = null
         pvIntro.player = null
         introOverlay.animate().alpha(0f).setDuration(300).withEndAction {
           introOverlay.visibility = View.GONE
           contentBox.visibility = View.VISIBLE
+          findViewById<View>(R.id.btnHubTabSeries).requestFocus()
         }.start()
       }
     }
@@ -459,92 +463,23 @@ class PlatformHubActivity : AppCompatActivity() {
     } catch (_: Exception) { finishIntroAndShowApp() }
 
     introOverlay.setOnClickListener { finishIntroAndShowApp() }
-    Handler(Looper.getMainLooper()).postDelayed({ finishIntroAndShowApp() }, 45000L)
+    // Timeout managed by the attached intro view below.
 
-    val rvCats = findViewById<RecyclerView>(R.id.rvHubCategories)
-    val rvPosters = findViewById<RecyclerView>(R.id.rvHubPosters)
-    rvCats.layoutManager = LinearLayoutManager(this)
-    rvPosters.layoutManager = GridLayoutManager(this, SecurityVault.getPosterSpan(this))
-
-    // عرض الباقات والقوائم مثل الاشتراك تماماً (الأفلام وحدها والمسلسلات وحدها بدون أي لائحة وهمية!)
-    catAdapter = GroupAdapter(emptyList()) { pickedCat ->
-      lifecycleScope.launch {
-        displayedStreams = withContext(Dispatchers.Default) {
-          val list = if (pickedCat.id == "all") allModeStreams else allModeStreams.filter { it.groupName == pickedCat.name }
-          if (list.size > 800 && pickedCat.id == "all") list.take(800) else list
-        }
-        posterAdapter.submit(displayedStreams)
-      }
-    }
-    posterAdapter = PosterGridAdapter(emptyList(), { ch, _ ->
-      SecurityVault.saveVodHistory(this, ch)
-      PlayerSession.selectedMediaItem = ch
-      startActivity(Intent(this, MediaDetailActivity::class.java))
-    }, { ch ->
-      Toast.makeText(this, if (SecurityVault.toggleFavorite(this, ch.streamUrl)) "⭐ أضيفت للمفضلة" else "أزيلت", Toast.LENGTH_SHORT).show()
-    })
-    val hubRows = HubRowsAdapter(this) { ch -> SecurityVault.saveVodHistory(this, ch); PlayerSession.selectedMediaItem = ch; startActivity(Intent(this, MediaDetailActivity::class.java)) }
-    rvCats.adapter = hubRows
-    rvPosters.adapter = posterAdapter
-
-    val btnMov = findViewById<Button>(R.id.btnHubTabMovies)
-    val btnSer = findViewById<Button>(R.id.btnHubTabSeries)
-
-    fun loadSubscriptionCatalog(series: Boolean) {
-      isSeriesMode = series
-      btnMov.setTextColor(if (!series) Color.parseColor("#FFE885") else Color.WHITE)
-      btnSer.setTextColor(if (series) Color.parseColor("#FFE885") else Color.WHITE)
-      loadingBox.visibility = View.VISIBLE
-
-      lifecycleScope.launch {
-        val pls = SecurityVault.getPlaylists(this@PlatformHubActivity)
-        val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this@PlatformHubActivity).coerceIn(0, pls.lastIndex)] else null
-        val mode = if (series) ContentMode.SERIES else ContentMode.MOVIES
-        val subFetched = if (pl != null) IptvRepository.fetchStreams(pl, mode) else emptyList()
-        val freeLegal = LegalCinemaProvider.fetchFreeLegalCatalog(brandCode, series)
-
-        val (groups, initialItems, combinedAll) = withContext(Dispatchers.Default) {
-          val matched = subFetched.filter { ch -> spec.matchKeys.any { k -> ch.groupName.contains(k, true) || ch.name.contains(k, true) } }
-          val matchedSet = matched.toHashSet()
-          val remaining = subFetched.filter { !matchedSet.contains(it) }
-          val merged = matched + freeLegal + remaining
-
-          val counts = LinkedHashMap<String, Int>(256)
-          for (ch in merged) counts[ch.groupName] = (counts[ch.groupName] ?: 0) + 1
-          val grps = ArrayList<CategoryGroup>(counts.size + 1)
-          grps.add(CategoryGroup("all", "All (${merged.size})", merged.size))
-          for ((gName, cnt) in counts) grps.add(CategoryGroup(gName, gName, cnt))
-
-          val firstShow = if (matched.isNotEmpty()) matched.take(500) else if (freeLegal.isNotEmpty()) freeLegal else merged.take(500)
-          Triple(grps, firstShow, merged)
-        }
-
-        allModeStreams = combinedAll; hubRows.submit(combinedAll)
-        catAdapter.submit(groups)
-        displayedStreams = initialItems
-        posterAdapter.submit(displayedStreams)
-        loadingBox.visibility = View.GONE
-      }
-    }
-
-    btnMov.setOnClickListener { loadSubscriptionCatalog(false) }
-    btnSer.setOnClickListener { loadSubscriptionCatalog(true) }
-    findViewById<Button>(R.id.btnHubBack).setOnClickListener { finish() }
-
-    findViewById<EditText>(R.id.etHubSearch).addTextChangedListener(object : TextWatcher {
-      override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-      override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
-        val q = s?.toString()?.trim() ?: ""
-        posterAdapter.submit(if (q.isEmpty()) displayedStreams else allModeStreams.filter { it.name.contains(q, true) || it.groupName.contains(q, true) }); hubRows.submit(if (q.isEmpty()) allModeStreams else allModeStreams.filter { it.name.contains(q, true) || it.groupName.contains(q, true) })
-      }
-      override fun afterTextChanged(s: Editable?) {}
-    })
-
-    // يبدأ بتحميل قوائم الأفلام الحقيقية فوراً أثناء تشغيل فيديو الجنيريك!
-    loadSubscriptionCatalog(false)
+    // No subscription reads, VOD history or IPTV session writes from these six destinations.
+    val area16=findViewById<android.view.View>(R.id.rvHubCategories)
+    val host16=area16.parent as android.widget.FrameLayout
+    area16.visibility=android.view.View.GONE
+    findViewById<android.view.View>(R.id.rvHubPosters).visibility=android.view.View.GONE
+    loadingBox.visibility=android.view.View.GONE
+    val shelves16=Shelf16(this,brandCode,host16)
+    shelf16=shelves16; shelves16.mount()
+    introOverlay.postDelayed({if(!isFinishing && !isDestroyed && introOverlay.visibility==android.view.View.VISIBLE)finishIntroAndShowApp()},10000L)
   }
 
+  private var shelf16:Shelf16?=null
+  override fun onStop(){shelf16?.leave();introPlayer?.pause();super.onStop()}
   override fun onDestroy() {
+    shelf16?.leave();shelf16=null
     introPlayer?.release(); introPlayer = null
     super.onDestroy()
   }
@@ -680,3 +615,256 @@ class ActivationActivity : AppCompatActivity() {
 }
 
 internal object TvLists07 { @Volatile var lastPlayed = "" }
+
+private object Public16 {
+  const val title="إدارة الإضافات — Add-ons"
+  private const val sc="https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club"
+  private val codes=mapOf("NETFLIX" to "nfx","PRIME" to "amp","HBO" to "hbm","DISNEY" to "dnp","SHAHID" to "sha","CRUNCHY" to "cru")
+  data class Item(val id:String,val movie:Boolean,val title:String,val image:String,val year:String,val info:String,val rating:String){val type get()=if(movie)"movie" else "series"}
+  data class Link(val name:String,val url:String,val direct:Boolean)
+  data class Add(val key:String,val root:String,val name:String,val version:String,val resources:String,val on:Boolean,val cats:List<String>){
+    fun has(tag:String)=tag in resources.split(',')
+    fun encode()=org.json.JSONObject().put("key",key).put("root",root).put("name",name).put("version",version).put("resources",resources).put("enabled",on).put("cats",org.json.JSONArray(cats))
+  }
+  private val built=listOf(Add("pw.ers.netflix-catalog",sc,"Streaming Catalogs","1.1.1","catalog",true,emptyList()),Add("com.linvo.cinemeta","https://v3-cinemeta.strem.io","Cinemeta","3.0.14","meta",true,emptyList()),Add("org.stremio.watchhub","https://watchhub.strem.io","WatchHub","1.15.0","stream",true,emptyList()))
+  private fun prefs(a:android.content.Context)=a.getSharedPreferences("omiga_addons16",0)
+  fun list(a:android.content.Context):List<Add>{
+    val raw=prefs(a).getString("config",null)?:return built
+    return try{val arr=org.json.JSONArray(raw);(0 until arr.length()).map{i->val r=arr.getJSONObject(i);val c=r.getJSONArray("cats");Add(r.getString("key"),r.getString("root"),r.getString("name"),r.getString("version"),r.getString("resources"),r.getBoolean("enabled"),(0 until c.length()).map{c.getString(it)})}}catch(_:Exception){emptyList()}
+  }
+  private fun save(a:android.app.Activity,l:List<Add>){val arr=org.json.JSONArray();l.forEach{arr.put(it.encode())};prefs(a).edit().clear().putString("config",arr.toString()).putString("generation",java.util.UUID.randomUUID().toString()).apply();manage(a)}
+  fun safe(raw:String):Boolean=try{
+    val u=java.net.URI(raw);val h=u.host.orEmpty().lowercase();u.scheme=="https" && u.rawAuthority==u.host && u.userInfo==null && u.fragment==null && raw.length<=2048 && !raw.contains('\\') && h.matches(Regex("[a-z0-9-]+(?:[.][a-z0-9-]+)*[.][a-z]{2,}")) && !h.endsWith(".local") && !h.endsWith(".internal") && !h.endsWith(".localhost") && u.normalize()==u
+  }catch(_:Exception){false}
+  private val net=okhttp3.OkHttpClient.Builder().dns(object:okhttp3.Dns{
+    override fun lookup(hostname:String):List<java.net.InetAddress>{
+      val ips=okhttp3.Dns.SYSTEM.lookup(hostname).filter{ip->val b=ip.address;val x=b[0].toInt() and 255;val y=b[1].toInt() and 255
+        !ip.isAnyLocalAddress && !ip.isLoopbackAddress && !ip.isLinkLocalAddress && !ip.isSiteLocalAddress && !ip.isMulticastAddress && (if(b.size==16)x in 32..63 else x in 1..223 && !(x==100 && y in 64..127) && !(x==198 && y in 18..19))}
+      if(ips.isEmpty())throw java.net.UnknownHostException();return ips
+    }
+  }).followRedirects(false).followSslRedirects(false).callTimeout(12,java.util.concurrent.TimeUnit.SECONDS).build()
+  private fun get(url:String):org.json.JSONObject{
+    require(safe(url));val req=okhttp3.Request.Builder().url(url).header("Accept","application/json").build()
+    return net.newCall(req).execute().use{r->check(r.isSuccessful);val body=r.body!!;require(body.contentLength()<=4194304L);val src=body.source();require(!src.request(4194305L));org.json.JSONObject(src.readUtf8())}
+  }
+  private fun clean(s:String)=s.replace(Regex("[\\p{Cc}\\p{Cf}]")," ").trim()
+  private fun mapped(name:String):String?{
+    val t=name.lowercase().replace(Regex("[^a-z0-9ء-ي]"),"")
+    return when(t){"netflix","نتفليكس"->"nfx";"primevideo","amazonprimevideo"->"amp";"disney","disneyplus"->"dnp";"hbomax","hbo"->"hbm";"شاهد","shahid","shahidvip"->"sha";"crunchyroll"->"cru";else->null}
+  }
+  private fun inspect(root:String):Add{
+    require(safe(root) && !root.contains('?') && !root.contains('#'));val m=get("$root/manifest.json");val key=m.getString("id");val n=clean(m.getString("name")).take(50);require(key.matches(Regex("[a-zA-Z0-9_.-]{2,120}")) && n.isNotBlank() && m.optJSONObject("behaviorHints")?.optBoolean("configurationRequired")!=true)
+    val resources=m.getJSONArray("resources");val types=m.optJSONArray("types")?.toString().orEmpty();require(types.contains("movie")||types.contains("series"))
+    val tags=(0 until resources.length()).map{resources.optJSONObject(it)?.optString("name")?:resources.optString(it)}.filter{it in listOf("catalog","stream","meta")}.distinct().toMutableList()
+    val c=m.optJSONArray("catalogs")?:org.json.JSONArray();val cats=ArrayList<String>()
+    for(i in 0 until minOf(c.length(),120)){
+      val o=c.getJSONObject(i);val code=mapped(o.optString("name"))?:continue;val type=o.optString("type");val id=o.optString("id");if(type in listOf("movie","series") && id.matches(Regex("[A-Za-z0-9_.-]{1,90}")))cats.add("$code:$type:$id")
+    }
+    if(cats.isEmpty() && root!=sc)tags.remove("catalog");require(tags.isNotEmpty());return Add(key,root,n,clean(m.optString("version")).take(22),tags.joinToString(","),true,cats)
+  }
+  fun note(a:android.app.Activity,s:String){android.widget.Toast.makeText(a,s,1).show()}
+  fun menu(a:android.app.Activity,t:String,items:List<String>,choose:(Int)->Unit){
+    if(items.isEmpty()){note(a,"لا توجد نتائج");return}
+    val dlg=android.app.AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert).setTitle(t).setItems(items.toTypedArray()){_,i->choose(i)}.setNegativeButton("رجوع",null).show()
+    dlg.listView.selector=android.graphics.drawable.GradientDrawable().apply{setColor(0x553d4727);setStroke(3,0xffffc84a.toInt());cornerRadius=12f};dlg.listView.requestFocus();dlg.listView.setSelection(0)
+  }
+  fun <T> wait(a:android.app.Activity,title:String,job:()->T,done:(T)->Unit){
+    val dialog=android.app.AlertDialog.Builder(a).setMessage(title).setNegativeButton("إلغاء",null).show()
+    kotlin.concurrent.thread(isDaemon=true){val res=runCatching{job()};a.runOnUiThread{if(dialog.isShowing && !a.isDestroyed && !a.isFinishing){dialog.dismiss();res.fold({done(it)},{note(a,"تعذّر الاتصال أو أن المصدر غير متوافق. لم يتم تغيير الإعدادات.")})}}}
+  }
+  private fun verify(a:android.app.Activity,root:String,old:Add?){
+    wait(a,"فحص ملف الإضافة…",{val add=inspect(root);require(old==null||old.key==add.key);add}){add->
+      val l=list(a);if(l.any{it.root!=root && it.key==add.key}){note(a,"هذه الإضافة مسجلة بعنوان آخر");return@wait}
+      val description="${java.net.URI(root).host}\n${add.resources}   •   ${add.version}\nتستقبل الإضافة عنوان IP ومعرّفات الأعمال المطلوبة. لا تُرسل لها قوائم IPTV. أضف فقط مصدرًا موثوقًا ومرخّصًا."
+      android.app.AlertDialog.Builder(a).setTitle(add.name).setMessage(description).setPositiveButton("تأكيد وحفظ"){_,_->save(a,l.filterNot{it.root==root}+add.copy(on=old?.on?:true))}.setNegativeButton("إلغاء",null).show()
+    }
+  }
+  fun settings(a:android.app.Activity,normal:()->Unit){menu(a,"إعدادات OMIGA PRO",listOf("الإعدادات العامة",title)){if(it==0)normal() else manage(a)}}
+  fun manage(a:android.app.Activity){
+    val l=list(a);val actions=listOf("＋ إضافة رابط manifest.json","تحديث بيانات المكتبات عند فتحها","استعادة الإضافات الافتراضية","حول المصادر والخصوصية")
+    menu(a,title,actions+l.map{(if(it.on)"●  " else "○  ")+it.name+"   •   "+it.version}){i->when(i){
+      0->{if(l.size>=10){note(a,"الحد الأقصى عشر إضافات");return@menu};val field=android.widget.EditText(a).apply{hint="https://…/manifest.json";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI;setSingleLine(true);textDirection=3}
+        android.app.AlertDialog.Builder(a).setTitle("إضافة عامة موثوقة • دون كلمات مرور أو مفاتيح").setView(field).setPositiveButton("فحص"){_,_->val url=field.text.toString().trim();if(!url.endsWith("/manifest.json") || !safe(url) || '?' in url)note(a,"أدخل رابط HTTPS عامًا ينتهي بـ /manifest.json") else verify(a,url.removeSuffix("/manifest.json"),null)}.setNegativeButton("رجوع",null).show()}
+      1->{save(a,l);note(a,"سيتم التحديث عند فتح المنصة")}
+      2->android.app.AlertDialog.Builder(a).setMessage("حذف الإضافات المخصّصة وإعادة الإضافات الثلاث؟").setPositiveButton("استعادة"){_,_->save(a,built)}.setNegativeButton("إلغاء",null).show()
+      3->android.app.AlertDialog.Builder(a).setTitle(title).setMessage("Streaming Catalogs • فهارس حسب المنصة وليست اشتراكًا.\nCinemeta • بيانات المواسم والحلقات.\nWatchHub • البحث عن عروض مجانية معلنة حسب البلد.\nتتصل هذه الخدمات بالإنترنت وقد تستقبل عنوان الشبكة ومعرّف العمل. يمكن تعطيلها أو حذفها.\nدعم جزئي لـ Stremio: IMDb، فهارس المنصات الست، meta، stream عبر HTTPS. لا يُثبّت كود خارجي.\nبيانات التوفر والصور بحسب المصدر • JustWatch / TMDB / Cinemeta. هذا التطبيق غير معتمد من هذه الخدمات.").setPositiveButton("حسنًا",null).show()
+      else->{val v=l[i-actions.size];menu(a,v.name+" • "+v.resources,listOf(if(v.on)"تعطيل" else "تفعيل","فحص وتحديث الإضافة","حذف")){k->when(k){
+        0->save(a,l.map{if(it==v)v.copy(on=!v.on)else it});1->verify(a,v.root,v)
+        else->android.app.AlertDialog.Builder(a).setMessage("حذف ${v.name}؟").setPositiveButton("حذف"){_,_->save(a,l-v)}.setNegativeButton("إلغاء",null).show()
+      }}}
+    }}
+  }
+  private fun item(o:org.json.JSONObject,type:String):Item?{
+    val id=o.optString("id");val name=clean(o.optString("name")).take(130);if(!id.matches(Regex("tt[0-9]{5,12}")) || name.isBlank() || o.optString("type",type)!=type || o.optBoolean("adult"))return null
+    val poster=o.optString("poster");val image=if(safe(poster)&&java.net.URI(poster).host in listOf("images.justwatch.com","image.tmdb.org","images.metahub.space","m.media-amazon.com"))poster else ""
+    val year=o.optString("year",o.optString("releaseInfo")).take(4).toIntOrNull()?:0
+    return Item(id,type=="movie",name,image,if(year in 1880..2100)year.toString() else "",clean(o.optString("description")).take(550),clean(o.optString("imdbRating")).take(4))
+  }
+  fun fetch(ctx:android.content.Context,brand:String,type:String):Pair<List<Item>,Boolean>{
+    val code=codes.getValue(brand);val p=prefs(ctx);val gen=p.getString("generation","");val all=ArrayList<Item>();var failed=false
+    for(v in list(ctx).filter{it.on && it.has("catalog")}){
+      val id=if(v.root==sc)code else v.cats.firstOrNull{it.startsWith("$code:$type:")}?.substringAfterLast(':')?:continue
+      val key="${v.key}:$brand:$type";val now=System.currentTimeMillis();var raw=p.getString(key,"").orEmpty()
+      if(raw.isEmpty() || now-p.getLong("time$key",0) !in 0L..14400000L){
+        try{val arr=get("${v.root}/catalog/$type/$id.json").getJSONArray("metas");val tiny=org.json.JSONArray()
+          for(i in 0 until minOf(arr.length(),200)){val x=item(arr.optJSONObject(i)?:continue,type)?:continue;tiny.put(org.json.JSONObject().put("id",x.id).put("name",x.title).put("poster",x.image).put("year",x.year).put("description",x.info).put("imdbRating",x.rating))}
+          raw=tiny.toString();if(p.getString("generation","")==gen)p.edit().putString(key,raw).putLong("time$key",now).apply()
+        }catch(_:Exception){failed=true}
+      }
+      if(raw.isNotEmpty()){val arr=org.json.JSONArray(raw);for(i in 0 until arr.length())item(arr.getJSONObject(i),type)?.let{all.add(it)}}
+    }
+    val ok=FamilyShield.filterCleanStreams(all.mapIndexed{i,x->StreamChannel(x.id,i+1,x.title,x.image,brand,x.id)}).map{it.id}.toSet()
+    return all.filter{it.id in ok}.distinctBy{it.id}.sortedByDescending{it.year} to failed
+  }
+  fun episodes(a:android.app.Activity,x:Item):List<Pair<String,String>>{
+    for(v in list(a).filter{it.on&&it.has("meta")})try{
+      val arr=get("${v.root}/meta/series/${x.id}.json").getJSONObject("meta").getJSONArray("videos");val out=ArrayList<Pair<String,String>>()
+      for(i in 0 until minOf(arr.length(),5000)){val e=arr.getJSONObject(i);val s=e.optInt("season");val n=e.optInt("episode",e.optInt("number"));if(s>0 && n>0)out.add("${x.id}:$s:$n" to clean(e.optString("name")).take(70))}
+      if(out.isNotEmpty())return out.distinctBy{it.first}
+    }catch(_:Exception){}
+    error("no episodes")
+  }
+  fun links(a:android.app.Activity,type:String,id:String):List<Link>{
+    val out=ArrayList<Link>();var success=false
+    for(v in list(a).filter{it.on && it.has("stream")})try{
+      val arr=get("${v.root}/stream/$type/$id.json").getJSONArray("streams");success=true
+      for(i in 0 until minOf(80,arr.length())){
+        val r=arr.getJSONObject(i);val label=clean(r.optString("name",v.name)).take(60);val desc=r.optString("title")+" "+r.optString("description")
+        if(Regex("(?i)rent|buy|subscription|trial|premium|اشتراك|شراء|تأجير").containsMatchIn(desc))continue
+        if(v.root==built.last().root && !Regex("(?i)\\bfree\\b|\\bads\\b").containsMatchIn(desc))continue
+        val u=r.optString("url");val ext=r.optString("externalUrl");val yt=r.optString("ytId")
+        if(safe(u) && v.root!=built.last().root && r.optJSONObject("behaviorHints")?.has("proxyHeaders")!=true){val uri=java.net.URI(u);if(uri.path.lowercase().endsWith(".mp4")||uri.path.lowercase().endsWith(".m3u8")){net.dns.lookup(uri.host);out.add(Link("OMIGA • $label • ${uri.host}",u,true))}}
+        if(safe(ext)){val host=java.net.URI(ext).host;net.dns.lookup(host);out.add(Link("خارجي • $label • $host",ext,false))}
+        if(yt.matches(Regex("[a-zA-Z0-9_-]{11}")))out.add(Link("YouTube • $label","https://www.youtube.com/watch?v=$yt",false))
+      }
+    }catch(_:Exception){}
+    check(success);return out.distinctBy{it.url}.sortedByDescending{it.direct}
+  }
+}
+private class Shelf16(val a:android.app.Activity,val brand:String,val host:android.widget.FrameLayout){
+  private val prefs=a.getSharedPreferences("omiga_public16_"+brand,0)
+  private val grid=android.widget.GridView(a)
+  private val movies=a.findViewById<android.widget.Button>(R.id.btnHubTabMovies)
+  private val series=a.findViewById<android.widget.Button>(R.id.btnHubTabSeries)
+  private val search=a.findViewById<android.widget.EditText>(R.id.etHubSearch)
+  private val note=label(13f);private val empty=label(16f);private val fav=label(14f);private val recent=label(14f);private val all=label(14f)
+  private var library=emptyList<Public16.Item>()
+  private var visible=listOf<Public16.Item>();private var tab=0;private var busy=true;private var offline=false
+  private val gold=0xffffd261.toInt();private val white=0xfff0f3fa.toInt()
+  private fun dp(n:Int)=(a.resources.displayMetrics.density*n+0.5f).toInt()
+  private fun label(n:Float)=android.widget.TextView(a).apply{gravity=17;textSize=n;setTextColor(-1);maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
+  private fun shape(fill:Int,stroke:Int,width:Int)=android.graphics.drawable.GradientDrawable().apply{cornerRadius=dp(8).toFloat();setColor(fill);setStroke(dp(width),stroke)}
+  private fun frame(on:Boolean=false)=android.graphics.drawable.StateListDrawable().apply{
+    addState(intArrayOf(android.R.attr.state_pressed),shape(0xff554120.toInt(),gold,3))
+    addState(intArrayOf(android.R.attr.state_focused),shape(0xff40351e.toInt(),gold,3))
+    addState(intArrayOf(android.R.attr.state_selected),shape(0xff40351e.toInt(),gold,3))
+    addState(intArrayOf(),shape(if(on)0xff283346.toInt() else 0xff111a29.toInt(),if(on)gold else 0xff263446.toInt(),1))
+  }
+  private fun weight()=android.widget.LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(dp(3),0,dp(3),0)}
+  private fun marked(x:Public16.Item)=prefs.getBoolean("fav_"+x.id,false)
+  private fun visited(x:Public16.Item)=prefs.getLong("open_"+x.id,0L)
+  private inner class Tile:android.widget.LinearLayout(a){
+    val cover=android.widget.ImageView(a).apply{scaleType=android.widget.ImageView.ScaleType.CENTER_CROP}
+    val name=label(14f);val badge=label(11f).apply{setTextColor(gold);maxLines=1}
+    init{
+      orientation=1;setPadding(dp(5),dp(5),dp(5),dp(5));background=frame();isFocusable=false
+      val w=(a.resources.displayMetrics.widthPixels-dp(55))/grid.numColumns.coerceAtLeast(2)
+      addView(cover,-1,(w*3/2).coerceIn(dp(108),dp(225)));addView(name,-1,dp(40));addView(badge,-1,dp(21))
+    }
+    fun paint(item:Public16.Item){
+      name.text=item.title;val k=if(item.movie)"فيلم" else "مسلسل";badge.text=(if(marked(item))"★   " else "")+k+"  •  "+item.year+"   "+item.rating
+      com.bumptech.glide.Glide.with(a).load(item.image).centerCrop().placeholder(R.drawable.custom_logo).into(cover)
+    }
+  }
+  private val adapter=object:android.widget.BaseAdapter(){
+    override fun getCount()=visible.size
+    override fun getItem(i:Int)=visible[i]
+    override fun getItemId(i:Int)=i.toLong()
+    override fun getView(i:Int,view:android.view.View?,parent:android.view.ViewGroup):android.view.View=(view as? Tile ?: Tile()).also{it.paint(visible[i])}
+  }
+  private fun show(reset:Boolean=true){
+    val q=search.text.toString().trim();val row=library.filter{(it.title.contains(q,true)||it.year.contains(q)) && when(tab){1->it.movie;2->!it.movie;3->marked(it);4->visited(it)>0L;else->true}}
+    visible=if(tab==4)row.sortedByDescending{visited(it)} else row
+    movies.text="أفلام ${library.count{it.movie}}";series.text="مسلسلات ${library.count{!it.movie}}"
+    listOf(all,movies,series,fav,recent).forEachIndexed{i,v->v.background=frame(i==tab);v.setTextColor(if(i==tab)gold else white)}
+    note.text="${visible.size}  •  عمل  "+when{busy->" • تحديث…";offline->" • اتصال جزئي";else->" • فهرس"}
+    empty.visibility=if(visible.isEmpty())0 else 8
+    empty.text=when{busy->"جارٍ تحميل الفهرس…";q.isNotEmpty()->"لا توجد نتيجة في هذا القسم";tab==1->"لا توجد أفلام في الفهرس الحالي";tab==3->"اضغط مطولًا على عمل لحفظه هنا";tab==4->"لم تفتح أي عمل بعد";else->"لا توجد نتائج • تحقق من إضافات الفهرسة والاتصال"}
+    adapter.notifyDataSetChanged();if(reset && visible.isNotEmpty())grid.setSelection(0)
+  }
+  private fun star(item:Public16.Item){val b=!marked(item);prefs.edit().putBoolean("fav_"+item.id,b).apply();show(false);android.widget.Toast.makeText(a,if(b)"حُفظ في مفضلة المنصة" else "أُزيل من مفضلة المنصة",0).show()}
+  private var dialog16:android.app.Dialog?=null
+  fun leave(){dialog16?.dismiss();dialog16=null}
+  private fun native16(item:Public16.Item,url:String){
+    leave()
+    val z=android.app.Dialog(a,android.R.style.Theme_Material_NoActionBar_Fullscreen)
+    val surface=androidx.media3.ui.PlayerView(a);val player=androidx.media3.exoplayer.ExoPlayer.Builder(a).build()
+    z.setContentView(surface);dialog16=z
+    var closed=false
+    fun release(){if(!closed){closed=true;surface.player=null;player.release();if(dialog16===z)dialog16=null}}
+    z.setOnDismissListener{release()}
+    fun failure(){if(!closed){z.dismiss();release();if(!a.isFinishing && !a.isDestroyed)Public16.note(a,"تعذّر تشغيل الرابط. اختر مصدرًا آخر.")}}
+    try{
+      surface.player=player;surface.useController=true;surface.keepScreenOn=true
+      surface.setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+      player.addListener(object:androidx.media3.common.Player.Listener{
+        override fun onPlayerError(error:androidx.media3.common.PlaybackException){surface.post{failure()}}
+        override fun onIsPlayingChanged(isPlaying:Boolean){if(isPlaying)remember(item)}
+      })
+      z.show();z.window?.decorView?.systemUiVisibility=5894;surface.requestFocus()
+      player.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+      player.prepare();player.playWhenReady=true
+    }catch(_:Exception){failure()}
+  }
+  private fun remember(item:Public16.Item){prefs.edit().putLong("open_"+item.id,System.currentTimeMillis()).apply();show(false)}
+  private fun choose(item:Public16.Item,id:String){
+    if(Public16.list(a).none{it.on&&it.has("stream")}){Public16.note(a,"فعّل مصدر مشاهدة من إدارة الإضافات");return}
+    Public16.wait(a,"البحث عن مصادر مشاهدة…",{Public16.links(a,item.type,id)}){links->
+      if(links.isEmpty())Public16.note(a,"لم تُرجع المصادر عرضًا مجانيًا متوافقًا لهذا العنوان")
+      else Public16.menu(a,"اختر المصدر • تحقّق من التوفر في بلدك",links.map{it.name}){i->val link=links[i]
+        if(link.direct)native16(item,link.url) else try{a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(link.url)));remember(item)}catch(_:Exception){Public16.note(a,"يتطلب هذا المصدر تطبيقًا أو متصفحًا")}
+      }
+    }
+  }
+  private fun open(item:Public16.Item){
+    val msg="${item.year}    ${if(item.rating.isBlank())"" else "★ "+item.rating}\n${item.info}\n\nالفهرسة لا تعني أن المشاهدة متاحة مجانًا."
+    android.app.AlertDialog.Builder(a).setTitle(item.title).setMessage(msg).setNegativeButton("رجوع",null)
+      .setNeutralButton(if(marked(item))"إزالة ★" else "حفظ ★"){_,_->star(item)}
+      .setPositiveButton(if(item.movie)"بحث عن مصدر" else "المواسم"){_,_->
+        if(item.movie)choose(item,item.id) else Public16.wait(a,"جلب الحلقات…",{Public16.episodes(a,item)}){rows->
+          val seasons=rows.groupBy{it.first.split(':')[1].toInt()}.toSortedMap();val keys=seasons.keys.toList()
+          Public16.menu(a,item.title,keys.map{"الموسم $it"}){j->val seq=seasons.getValue(keys[j]).sortedBy{it.first.substringAfterLast(':').toInt()}
+            Public16.menu(a,"الموسم ${keys[j]}",seq.map{"الحلقة ${it.first.substringAfterLast(':')}   •   ${it.second}"}){k->choose(item,seq[k].first)}
+          }
+        }
+      }.show()
+  }
+  fun mount(){
+    val box=android.widget.LinearLayout(a).apply{orientation=1;setPadding(dp(10),dp(2),dp(10),dp(4))}
+    val tools=android.widget.LinearLayout(a).apply{orientation=0;layoutDirection=1}
+    all.text="الكل";fav.text="★ المفضلة";recent.text="فُتح مؤخرًا";note.setTextColor(0xffc1c9d5.toInt())
+    for(v in listOf(all,fav,recent,note))tools.addView(v,weight())
+    box.addView(tools,-1,dp(34));host.addView(box,-1,-1)
+    val body=android.widget.FrameLayout(a);body.addView(grid,-1,-1);body.addView(empty,-1,-1);box.addView(body,android.widget.LinearLayout.LayoutParams(-1,0,1f))
+    grid.apply{numColumns=if(a.resources.configuration.screenWidthDp>=920)6 else 5;verticalSpacing=dp(9);horizontalSpacing=dp(9);setPadding(dp(4),dp(7),dp(4),dp(7));clipToPadding=false;isFocusable=true;selector=android.graphics.drawable.ColorDrawable(0);adapter=this@Shelf16.adapter}
+    grid.setOnItemClickListener{_,_,i,_->visible.getOrNull(i)?.let{open(it)}}
+    grid.setOnItemLongClickListener{_,_,i,_->visible.getOrNull(i)?.let{star(it)};true}
+    listOf(all,movies,series,fav,recent).forEachIndexed{i,v->v.isFocusable=true;v.setOnClickListener{tab=i;show();if(visible.isNotEmpty())grid.requestFocus()}}
+    a.findViewById<android.view.View>(R.id.btnHubBack).setOnClickListener{a.finish()}
+    search.hint="بحث في المنصة";search.addTextChangedListener(object:android.text.TextWatcher{
+      override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,after:Int){}
+      override fun afterTextChanged(s:android.text.Editable?){}
+      override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){show()}
+    });show()
+    var pending=2
+    for(kind in listOf("movie","series"))kotlin.concurrent.thread(isDaemon=true,name="Catalog16"){
+      val res=try{Public16.fetch(a.applicationContext,brand,kind)}catch(_:Exception){emptyList<Public16.Item>() to true}
+      a.runOnUiThread{if(!a.isFinishing && !a.isDestroyed){
+        val focus=if(grid.hasFocus())visible.getOrNull(grid.selectedItemPosition)else null
+        pending--;busy=pending>0;offline=offline||res.second
+        library=(library+res.first).sortedByDescending{it.year};show(false)
+        if(focus!=null)visible.indexOf(focus).takeIf{it>=0}?.let{grid.setSelection(it)}
+      }}
+    }
+  }
+}
