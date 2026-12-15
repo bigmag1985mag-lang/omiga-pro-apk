@@ -467,21 +467,89 @@ class PlatformHubActivity : AppCompatActivity() {
     introOverlay.setOnClickListener { finishIntroAndShowApp() }
     // Timeout managed by the attached intro view below.
 
-    // No subscription reads, VOD history or IPTV session writes from these six destinations.
-    val area16=findViewById<android.view.View>(R.id.rvHubCategories)
-    val host16=area16.parent as android.widget.FrameLayout
-    area16.visibility=android.view.View.GONE
-    findViewById<android.view.View>(R.id.rvHubPosters).visibility=android.view.View.GONE
-    loadingBox.visibility=android.view.View.GONE
-    val shelves16=Shelf16(this,brandCode,host16)
-    shelf16=shelves16; shelves16.mount()
+    // محتوى الأيقونات الست من قوائم التفعيلات فقط • فرز: أنمي → كرنشي رول، عربي وتركي → شاهد، الباقي → نتفليكس/برايم/ديزني/HBO
+    val rvCats = findViewById<RecyclerView>(R.id.rvHubCategories)
+    val rvPosters = findViewById<RecyclerView>(R.id.rvHubPosters)
+    rvCats.layoutManager = LinearLayoutManager(this)
+    rvPosters.layoutManager = GridLayoutManager(this, SecurityVault.getPosterSpan(this))
+
+    catAdapter = GroupAdapter(emptyList()) { pickedCat ->
+      lifecycleScope.launch {
+        displayedStreams = withContext(Dispatchers.Default) {
+          val list = if (pickedCat.id == "all") allModeStreams else allModeStreams.filter { it.groupName == pickedCat.name }
+          if (list.size > 800 && pickedCat.id == "all") list.take(800) else list
+        }
+        posterAdapter.submit(displayedStreams)
+      }
+    }
+    posterAdapter = PosterGridAdapter(emptyList(), { ch, _ ->
+      SecurityVault.saveVodHistory(this, ch)
+      PlayerSession.selectedMediaItem = ch
+      startActivity(Intent(this, MediaDetailActivity::class.java))
+    }, { ch ->
+      Toast.makeText(this, if (SecurityVault.toggleFavorite(this, ch.streamUrl)) "⭐ أضيفت للمفضلة" else "أزيلت", Toast.LENGTH_SHORT).show()
+    })
+    val hubRows = HubRowsAdapter(this) { ch -> SecurityVault.saveVodHistory(this, ch); PlayerSession.selectedMediaItem = ch; startActivity(Intent(this, MediaDetailActivity::class.java)) }
+    rvCats.adapter = hubRows
+    rvPosters.adapter = posterAdapter
+
+    val btnMov = findViewById<Button>(R.id.btnHubTabMovies)
+    val btnSer = findViewById<Button>(R.id.btnHubTabSeries)
+
+    fun loadSubscriptionCatalog(series: Boolean) {
+      isSeriesMode = series
+      btnMov.setTextColor(if (!series) Color.parseColor("#FFE885") else Color.WHITE)
+      btnSer.setTextColor(if (series) Color.parseColor("#FFE885") else Color.WHITE)
+      loadingBox.visibility = View.VISIBLE
+
+      lifecycleScope.launch {
+        val pls = SecurityVault.getPlaylists(this@PlatformHubActivity)
+        val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this@PlatformHubActivity).coerceIn(0, pls.lastIndex)] else null
+        val mode = if (series) ContentMode.SERIES else ContentMode.MOVIES
+        val subFetched = if (pl != null) IptvRepository.fetchStreams(pl, mode) else emptyList()
+
+        val (groups, initialItems, combinedAll) = withContext(Dispatchers.Default) {
+          val routed = HubRouting.slice(subFetched, brandCode)
+
+          val counts = LinkedHashMap<String, Int>(256)
+          for (ch in routed) counts[ch.groupName] = (counts[ch.groupName] ?: 0) + 1
+          val grps = ArrayList<CategoryGroup>(counts.size + 1)
+          grps.add(CategoryGroup("all", "All (${routed.size})", routed.size))
+          for ((gName, cnt) in counts) grps.add(CategoryGroup(gName, gName, cnt))
+
+          Triple(grps, routed.take(500), routed)
+        }
+
+        allModeStreams = combinedAll; hubRows.submit(combinedAll)
+        catAdapter.submit(groups)
+        displayedStreams = initialItems
+        posterAdapter.submit(displayedStreams)
+        loadingBox.visibility = View.GONE
+      }
+    }
+
+    btnMov.setOnClickListener { loadSubscriptionCatalog(false) }
+    btnSer.setOnClickListener { loadSubscriptionCatalog(true) }
+    findViewById<Button>(R.id.btnHubBack).setOnClickListener { finish() }
+
+    findViewById<EditText>(R.id.etHubSearch).addTextChangedListener(object : TextWatcher {
+      override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+      override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+        val q = s?.toString()?.trim() ?: ""
+        val filtered = if (q.isEmpty()) allModeStreams else allModeStreams.filter { it.name.contains(q, true) || it.groupName.contains(q, true) }
+        posterAdapter.submit(if (q.isEmpty()) displayedStreams else filtered)
+        hubRows.submit(filtered)
+      }
+      override fun afterTextChanged(s: Editable?) {}
+    })
+
+    // يبدأ بتحميل محتوى التفعيلات المفرَّز فورًا بعد انتهاء الجنيريك
+    loadSubscriptionCatalog(false)
     introOverlay.postDelayed({if(!isFinishing && !isDestroyed && introOverlay.visibility==android.view.View.VISIBLE)finishIntroAndShowApp()},10000L)
   }
 
-  private var shelf16:Shelf16?=null
-  override fun onStop(){shelf16?.leave();introPlayer?.pause();super.onStop()}
+  override fun onStop(){introPlayer?.pause();super.onStop()}
   override fun onDestroy() {
-    shelf16?.leave();shelf16=null
     introPlayer?.release(); introPlayer = null
     super.onDestroy()
   }
@@ -748,135 +816,6 @@ private object Public16 {
     check(success);return out.distinctBy{it.url+":"+it.fileIndex}.sortedByDescending{it.direct}
   }
 }
-private class Shelf16(val a:android.app.Activity,val brand:String,val host:android.widget.FrameLayout){
-  private val prefs=a.getSharedPreferences("omiga_public16_"+brand,0)
-  private val grid=android.widget.GridView(a)
-  private val movies=a.findViewById<android.widget.Button>(R.id.btnHubTabMovies)
-  private val series=a.findViewById<android.widget.Button>(R.id.btnHubTabSeries)
-  private val search=a.findViewById<android.widget.EditText>(R.id.etHubSearch)
-  private val note=label(13f);private val empty=label(16f);private val fav=label(14f);private val recent=label(14f);private val all=label(14f)
-  private var library=emptyList<Public16.Item>()
-  private var visible=listOf<Public16.Item>();private var tab=0;private var busy=true;private var offline=false
-  private val gold=0xffffd261.toInt();private val white=0xfff0f3fa.toInt()
-  private fun dp(n:Int)=(a.resources.displayMetrics.density*n+0.5f).toInt()
-  private fun label(n:Float)=android.widget.TextView(a).apply{gravity=17;textSize=n;setTextColor(-1);maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
-  private fun shape(fill:Int,stroke:Int,width:Int)=android.graphics.drawable.GradientDrawable().apply{cornerRadius=dp(8).toFloat();setColor(fill);setStroke(dp(width),stroke)}
-  private fun frame(on:Boolean=false)=android.graphics.drawable.StateListDrawable().apply{
-    addState(intArrayOf(android.R.attr.state_pressed),shape(0xff554120.toInt(),gold,3))
-    addState(intArrayOf(android.R.attr.state_focused),shape(0xff40351e.toInt(),gold,3))
-    addState(intArrayOf(android.R.attr.state_selected),shape(0xff40351e.toInt(),gold,3))
-    addState(intArrayOf(),shape(if(on)0xff283346.toInt() else 0xff111a29.toInt(),if(on)gold else 0xff263446.toInt(),1))
-  }
-  private fun weight()=android.widget.LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(dp(3),0,dp(3),0)}
-  private fun marked(x:Public16.Item)=prefs.getBoolean("fav_"+x.id,false)
-  private fun visited(x:Public16.Item)=prefs.getLong("open_"+x.id,0L)
-  private inner class Tile:android.widget.LinearLayout(a){
-    val cover=android.widget.ImageView(a).apply{scaleType=android.widget.ImageView.ScaleType.CENTER_CROP}
-    val name=label(14f);val badge=label(11f).apply{setTextColor(gold);maxLines=1}
-    init{
-      orientation=1;setPadding(dp(5),dp(5),dp(5),dp(5));background=frame();isFocusable=false
-      val w=(a.resources.displayMetrics.widthPixels-dp(55))/grid.numColumns.coerceAtLeast(2)
-      addView(cover,-1,(w*3/2).coerceIn(dp(108),dp(225)));addView(name,-1,dp(40));addView(badge,-1,dp(21))
-    }
-    fun paint(item:Public16.Item){
-      name.text=item.title;val k=if(item.movie)"فيلم" else "مسلسل";badge.text=(if(marked(item))"★   " else "")+k+"  •  "+item.year+"   "+item.rating
-      com.bumptech.glide.Glide.with(a).load(item.image).centerCrop().placeholder(R.drawable.custom_logo).into(cover)
-    }
-  }
-  private val adapter=object:android.widget.BaseAdapter(){
-    override fun getCount()=visible.size
-    override fun getItem(i:Int)=visible[i]
-    override fun getItemId(i:Int)=i.toLong()
-    override fun getView(i:Int,view:android.view.View?,parent:android.view.ViewGroup):android.view.View=(view as? Tile ?: Tile()).also{it.paint(visible[i])}
-  }
-  private fun show(reset:Boolean=true){
-    val q=search.text.toString().trim();val row=library.filter{(it.title.contains(q,true)||it.year.contains(q)) && when(tab){1->it.movie;2->!it.movie;3->marked(it);4->visited(it)>0L;else->true}}
-    visible=if(tab==4)row.sortedByDescending{visited(it)} else row
-    movies.text="أفلام ${library.count{it.movie}}";series.text="مسلسلات ${library.count{!it.movie}}"
-    listOf(all,movies,series,fav,recent).forEachIndexed{i,v->v.background=frame(i==tab);v.setTextColor(if(i==tab)gold else white)}
-    note.text="${visible.size}  •  عمل  "+when{busy->" • تحديث…";offline->" • اتصال جزئي";else->" • فهرس"}
-    empty.visibility=if(visible.isEmpty())0 else 8
-    empty.text=when{busy->"جارٍ تحميل الفهرس…";q.isNotEmpty()->"لا توجد نتيجة في هذا القسم";tab==1->"لا توجد أفلام في الفهرس الحالي";tab==3->"اضغط مطولًا على عمل لحفظه هنا";tab==4->"لم تفتح أي عمل بعد";else->"لا توجد نتائج • تحقق من إضافات الفهرسة والاتصال"}
-    adapter.notifyDataSetChanged();if(reset && visible.isNotEmpty())grid.setSelection(0)
-  }
-  private fun star(item:Public16.Item){val b=!marked(item);prefs.edit().putBoolean("fav_"+item.id,b).apply();show(false);android.widget.Toast.makeText(a,if(b)"حُفظ في مفضلة المنصة" else "أُزيل من مفضلة المنصة",0).show()}
-  private var dialog16:android.app.Dialog?=null
-  fun leave(){if(android.os.Build.VERSION.SDK_INT>=28)com.omiga.proplayer.torrentexperiment.TorrentPilot.stopFor(a);dialog16?.dismiss();dialog16=null}
-  private fun native16(item:Public16.Item,url:String){
-    leave()
-    val z=android.app.Dialog(a,android.R.style.Theme_Material_NoActionBar_Fullscreen)
-    val surface=androidx.media3.ui.PlayerView(a);val player=androidx.media3.exoplayer.ExoPlayer.Builder(a).build()
-    z.setContentView(surface);dialog16=z
-    var closed=false
-    fun release(){if(!closed){closed=true;surface.player=null;player.release();if(dialog16===z)dialog16=null}}
-    z.setOnDismissListener{release()}
-    fun failure(){if(!closed){z.dismiss();release();if(!a.isFinishing && !a.isDestroyed)Public16.note(a,"تعذّر تشغيل الرابط. اختر مصدرًا آخر.")}}
-    try{
-      surface.player=player;surface.useController=true;surface.keepScreenOn=true
-      surface.setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-      player.addListener(object:androidx.media3.common.Player.Listener{
-        override fun onPlayerError(error:androidx.media3.common.PlaybackException){surface.post{failure()}}
-        override fun onIsPlayingChanged(isPlaying:Boolean){if(isPlaying)remember(item)}
-      })
-      z.show();z.window?.decorView?.systemUiVisibility=5894;surface.requestFocus()
-      player.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
-      player.prepare();player.playWhenReady=true
-    }catch(_:Exception){failure()}
-  }
-  private fun remember(item:Public16.Item){prefs.edit().putLong("open_"+item.id,System.currentTimeMillis()).apply();show(false)}
-  private fun choose(item:Public16.Item,id:String){
-    if(Public16.list(a).none{it.on&&it.has("stream")}){Public16.note(a,"فعّل مصدر مشاهدة من إدارة الإضافات");return}
-    Public16.wait(a,"البحث عن مصادر مشاهدة…",{Public16.links(a,item.type,id)}){links->
-      if(links.isEmpty())Public16.note(a,"لم تُرجع المصادر عرضًا مجانيًا متوافقًا لهذا العنوان")
-      else Public16.menu(a,"اختر المصدر • تحقّق من التوفر في بلدك",links.map{it.name}){i->val link=links[i]
-        if(link.torrent){if(android.os.Build.VERSION.SDK_INT<28)Public16.note(a,"تجربة التورنت تتطلب Android 9 أو أحدث") else com.omiga.proplayer.torrentexperiment.TorrentPilot.start(a,link.url,link.fileIndex){remember(item)}}
-        else if(link.direct)native16(item,link.url) else try{a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(link.url)));remember(item)}catch(_:Exception){Public16.note(a,"يتطلب هذا المصدر تطبيقًا أو متصفحًا")}
-      }
-    }
-  }
-  private fun open(item:Public16.Item){
-    val msg="${item.year}    ${if(item.rating.isBlank())"" else "★ "+item.rating}\n${item.info}\n\nالفهرسة لا تعني أن المشاهدة متاحة مجانًا."
-    android.app.AlertDialog.Builder(a).setTitle(item.title).setMessage(msg).setNegativeButton("رجوع",null)
-      .setNeutralButton(if(marked(item))"إزالة ★" else "حفظ ★"){_,_->star(item)}
-      .setPositiveButton(if(item.movie)"بحث عن مصدر" else "المواسم"){_,_->
-        if(item.movie)choose(item,item.id) else Public16.wait(a,"جلب الحلقات…",{Public16.episodes(a,item)}){rows->
-          val seasons=rows.groupBy{it.first.split(':')[1].toInt()}.toSortedMap();val keys=seasons.keys.toList()
-          Public16.menu(a,item.title,keys.map{"الموسم $it"}){j->val seq=seasons.getValue(keys[j]).sortedBy{it.first.substringAfterLast(':').toInt()}
-            Public16.menu(a,"الموسم ${keys[j]}",seq.map{"الحلقة ${it.first.substringAfterLast(':')}   •   ${it.second}"}){k->choose(item,seq[k].first)}
-          }
-        }
-      }.show()
-  }
-  fun mount(){
-    val box=android.widget.LinearLayout(a).apply{orientation=1;setPadding(dp(10),dp(2),dp(10),dp(4))}
-    val tools=android.widget.LinearLayout(a).apply{orientation=0;layoutDirection=1}
-    all.text="الكل";fav.text="★ المفضلة";recent.text="فُتح مؤخرًا";note.setTextColor(0xffc1c9d5.toInt())
-    for(v in listOf(all,fav,recent,note))tools.addView(v,weight())
-    box.addView(tools,-1,dp(34));host.addView(box,-1,-1)
-    val body=android.widget.FrameLayout(a);body.addView(grid,-1,-1);body.addView(empty,-1,-1);box.addView(body,android.widget.LinearLayout.LayoutParams(-1,0,1f))
-    grid.apply{numColumns=if(a.resources.configuration.screenWidthDp>=920)6 else 5;verticalSpacing=dp(9);horizontalSpacing=dp(9);setPadding(dp(4),dp(7),dp(4),dp(7));clipToPadding=false;isFocusable=true;selector=android.graphics.drawable.ColorDrawable(0);adapter=this@Shelf16.adapter}
-    grid.setOnItemClickListener{_,_,i,_->visible.getOrNull(i)?.let{open(it)}}
-    grid.setOnItemLongClickListener{_,_,i,_->visible.getOrNull(i)?.let{star(it)};true}
-    listOf(all,movies,series,fav,recent).forEachIndexed{i,v->v.isFocusable=true;v.setOnClickListener{tab=i;show();if(visible.isNotEmpty())grid.requestFocus()}}
-    a.findViewById<android.view.View>(R.id.btnHubBack).setOnClickListener{a.finish()}
-    search.hint="بحث في المنصة";search.addTextChangedListener(object:android.text.TextWatcher{
-      override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,after:Int){}
-      override fun afterTextChanged(s:android.text.Editable?){}
-      override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int){show()}
-    });show()
-    var pending=2
-    for(kind in listOf("movie","series"))kotlin.concurrent.thread(isDaemon=true,name="Catalog16"){
-      val res=try{Public16.fetch(a.applicationContext,brand,kind)}catch(_:Exception){emptyList<Public16.Item>() to true}
-      a.runOnUiThread{if(!a.isFinishing && !a.isDestroyed){
-        val focus=if(grid.hasFocus())visible.getOrNull(grid.selectedItemPosition)else null
-        pending--;busy=pending>0;offline=offline||res.second
-        library=(library+res.first).sortedByDescending{it.year};show(false)
-        if(focus!=null)visible.indexOf(focus).takeIf{it>=0}?.let{grid.setSelection(it)}
-      }}
-    }
-  }
-}
-
 // Compact only the phone header. Leave the original TV hierarchy and resources untouched.
 private fun fitOmigaPhone16(activity:android.app.Activity){
   val cfg=activity.resources.configuration
