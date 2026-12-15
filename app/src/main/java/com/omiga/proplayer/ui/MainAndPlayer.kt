@@ -96,6 +96,7 @@ class MainTiviActivity : AppCompatActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState); SoundHelper.init(this); ImmersiveHelper.applyLandscapeFullscreen(this); setContentView(R.layout.activity_main_tivi)
+    PhoneFit17.tivi(this)
     miniView = findViewById(R.id.miniPlayerView); liveThreePane = findViewById(R.id.liveThreePane)
     val rad = 15f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
     miniView.outlineProvider = rp; miniView.clipToOutline = true
@@ -875,6 +876,8 @@ class FullPlayerActivity : AppCompatActivity() {
 
     findViewById<Button>(R.id.btnTopBack).setOnClickListener { finish() }
     findViewById<Button>(R.id.btnHudGuide).setOnClickListener { finish() }
+    findViewById<Button>(R.id.btnHudChannels)?.setOnClickListener { openLeftDrawer() }
+    PhoneFit17.player(this)
     findViewById<Button>(R.id.btnLiveAspect).setOnClickListener(cycleAsp)
     findViewById<Button>(R.id.btnLivePrevCh).setOnClickListener { val l = PlayerSession.channelList; if (l.isNotEmpty()) { PlayerSession.currentIndex = (PlayerSession.currentIndex - 1 + l.size) % l.size; playCur(true) } }
     findViewById<Button>(R.id.btnLiveNextCh).setOnClickListener { val l = PlayerSession.channelList; if (l.isNotEmpty()) { PlayerSession.currentIndex = (PlayerSession.currentIndex + 1) % l.size; playCur(true) } }

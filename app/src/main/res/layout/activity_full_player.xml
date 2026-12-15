@@ -223,6 +223,20 @@
                 android:layout_marginEnd="8dp"
                 android:stateListAnimator="@animator/scale_on_focus" />
 
+            <Button
+                android:id="@+id/btnHudChannels"
+                android:layout_width="92dp"
+                android:layout_height="32dp"
+                android:padding="0dp"
+                android:background="@drawable/bg_gold_focus"
+                android:text="📺 القنوات"
+                android:textAllCaps="false"
+                android:textColor="@color/gold_shine"
+                android:textSize="11sp"
+                android:layout_marginEnd="8dp"
+                android:visibility="gone"
+                android:stateListAnimator="@animator/scale_on_focus" />
+
             <View
                 android:layout_width="0dp"
                 android:layout_height="1dp"
