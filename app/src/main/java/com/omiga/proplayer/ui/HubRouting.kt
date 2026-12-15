@@ -34,28 +34,32 @@ internal object HubRouting {
     .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
     .replace('ة', 'ه').replace('ى', 'ي').replace("ـ", "")
 
+  // مطابقة الكلمة المفتاحية • نسخة خالية من اللامبدات لتفادي التباس التركيب
+  private class KeyMatcher(private val re: Regex?, private val word: String?) {
+    fun hit(text: String): Boolean = if (re != null) re.containsMatchIn(text) else text.contains(word!!)
+  }
+
   // الكلمات اللاتينية تُطابق من بداية الكلمة حتى لا تختلط بأواخر الكلمات (مثل nf داخل info)
-  private fun compile(keys: List<String>): List<(String) -> Boolean> = keys.map { raw ->
+  private fun compile(keys: List<String>): List<KeyMatcher> = keys.map { raw ->
     val k = norm(raw)
     if (k.all { it.code < 128 }) {
-      val re = Regex("(?<![a-z0-9])" + Regex.escape(k))
-      { text: String -> re.containsMatchIn(text) }
+      KeyMatcher(Regex("(?<![a-z0-9])" + Regex.escape(k)), null)
     } else {
-      { text: String -> text.contains(k) }
+      KeyMatcher(null, k)
     }
   }
 
   private val animeHit = compile(animeKeys)
   private val shahidHit = compile(shahidKeys)
-  private val brandHit: List<Pair<String, List<(String) -> Boolean>>> =
-    brandKeys.map { (brand, keys) -> brand to compile(keys) }
+  private val brandHit: List<Pair<String, List<KeyMatcher>>> =
+    brandKeys.map { entry -> entry.key to compile(entry.value) }
 
   /** العلامة التي ينتمي إليها العنصر • "" = غير مصنَّف */
   fun brandOf(ch: StreamChannel): String {
     val text = norm("${ch.name} ${ch.groupName}")
-    if (animeHit.any { it(text) }) return "CRUNCHY"
-    if (shahidHit.any { it(text) }) return "SHAHID"
-    for ((brand, tests) in brandHit) if (tests.any { it(text) }) return brand
+    if (animeHit.any { it.hit(text) }) return "CRUNCHY"
+    if (shahidHit.any { it.hit(text) }) return "SHAHID"
+    for ((brand, tests) in brandHit) if (tests.any { it.hit(text) }) return brand
     return ""
   }
 
