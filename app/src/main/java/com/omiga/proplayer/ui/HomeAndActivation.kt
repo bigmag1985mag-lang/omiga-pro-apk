@@ -39,9 +39,21 @@ class SplashIntroActivity : AppCompatActivity() {
 
     val pv = findViewById<PlayerView>(R.id.pvSplashIntro)
     val fallback = findViewById<LinearLayout>(R.id.splashFallbackBox)
+    val endCard = findViewById<LinearLayout>(R.id.splashEndCard)
 
     pv.setOnClickListener { proceedToHome() }
+    endCard.setOnClickListener { proceedToHome() }
     watchdog.postDelayed({ proceedToHome() }, 10500L)
+
+    // اللوغو والاسم يظهران في الثانية الأخيرة من الانترو فقط • بدون أي غلاف فوق بداية الفيديو
+    var endShown = false
+    fun showEndCard() {
+      if (endShown || navigated || isFinishing) return
+      endShown = true
+      endCard.visibility = View.VISIBLE
+      endCard.alpha = 0f
+      endCard.animate().alpha(1f).setDuration(250).start()
+    }
 
     try {
       splashPlayer = ExoPlayer.Builder(this).build().also { exo ->
@@ -51,6 +63,14 @@ class SplashIntroActivity : AppCompatActivity() {
         exo.addListener(object : Player.Listener {
           override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) proceedToHome()
+            if (state == Player.STATE_READY && !endShown) {
+              val dur = exo.duration
+              if (dur in 2000L..20000L) {
+                watchdog.removeCallbacksAndMessages(null)
+                watchdog.postDelayed({ proceedToHome() }, dur + 700L)
+                watchdog.postDelayed({ showEndCard() }, dur - 1000L)
+              } else watchdog.postDelayed({ showEndCard() }, 9000L)
+            }
           }
           override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             pv.visibility = View.GONE
