@@ -14,6 +14,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.*
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.RgbMatrix
 import androidx.media3.exoplayer.*
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.*
@@ -37,6 +39,27 @@ import java.util.*
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object InternalHlsTsEngine {
+  private val vividSdrMatrix = vividMatrix(0.2126f, 0.7152f, 0.0722f)
+  private val vividHdrMatrix = vividMatrix(0.2627f, 0.6780f, 0.0593f)
+
+  private fun vividMatrix(redWeight: Float, greenWeight: Float, blueWeight: Float): FloatArray {
+    val saturation = 1.12f
+    val red = redWeight * (1f - saturation)
+    val green = greenWeight * (1f - saturation)
+    val blue = blueWeight * (1f - saturation)
+    return floatArrayOf(
+      red + saturation, red, red, 0f,
+      green, green + saturation, green, 0f,
+      blue, blue, blue + saturation, 0f,
+      0f, 0f, 0f, 1f
+    )
+  }
+
+  fun applyVividColors(player: ExoPlayer) {
+    val saturation = RgbMatrix { _, useHdr -> if (useHdr) vividHdrMatrix else vividSdrMatrix }
+    player.setVideoEffects(listOf(Contrast(0.05f), saturation))
+  }
+
   fun buildHttpFactory(ctx: Context): DefaultHttpDataSource.Factory {
     val ua = IptvRepository.lastPlaybackHeaders["User-Agent"] ?: SecurityVault.getUserAgent(ctx)
     val f = DefaultHttpDataSource.Factory().setUserAgent(ua).setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(25000)
@@ -52,7 +75,7 @@ object InternalHlsTsEngine {
     val lc = DefaultLoadControl.Builder().setBufferDurationsMs(if (bm == 0 || fast) 4000 else 12000, if (bm == 2) 55000 else 35000, if (bm == 2) 1400 else if (fast) 850 else 1000, 2000).setPrioritizeTimeOverSizeThresholds(true).build()
     val rf = DefaultRenderersFactory(app).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER).setEnableDecoderFallback(true)
     val ts = DefaultTrackSelector(app).apply { parameters = buildUponParameters().clearVideoSizeConstraints().setExceedRendererCapabilitiesIfNecessary(true).build() }
-    return ExoPlayer.Builder(app, rf).setTrackSelector(ts).setLoadControl(lc).setWakeMode(C.WAKE_MODE_NETWORK).setMediaSourceFactory(DefaultMediaSourceFactory(buildHttpFactory(app), buildExtractors())).build()
+    return ExoPlayer.Builder(app, rf).setTrackSelector(ts).setLoadControl(lc).setWakeMode(C.WAKE_MODE_NETWORK).setMediaSourceFactory(DefaultMediaSourceFactory(buildHttpFactory(app), buildExtractors())).build().also { applyVividColors(it) }
   }
   fun obtainSharedPlayer(ctx: Context): ExoPlayer = PlayerSession.sharedPlayer ?: build4kPlayer(ctx, true).also { PlayerSession.sharedPlayer = it }
 
@@ -487,6 +510,7 @@ class MultiScreenActivity : AppCompatActivity() {
         .setTrackSelector(trackSelector)
         .build()
 
+      InternalHlsTsEngine.applyVividColors(p)
       p.volume = if (i == 0) 1f else 0f
       players[i] = p
       views[i].player = p

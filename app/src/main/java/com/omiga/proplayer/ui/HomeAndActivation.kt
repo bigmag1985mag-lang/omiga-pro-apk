@@ -39,21 +39,11 @@ class SplashIntroActivity : AppCompatActivity() {
 
     val pv = findViewById<PlayerView>(R.id.pvSplashIntro)
     val fallback = findViewById<LinearLayout>(R.id.splashFallbackBox)
-    val endCard = findViewById<LinearLayout>(R.id.splashEndCard)
 
     pv.setOnClickListener { proceedToHome() }
-    endCard.setOnClickListener { proceedToHome() }
     watchdog.postDelayed({ proceedToHome() }, 10500L)
 
-    // اللوغو والاسم يظهران في الثانية الأخيرة من الانترو فقط • بدون أي غلاف فوق بداية الفيديو
-    var endShown = false
-    fun showEndCard() {
-      if (endShown || navigated || isFinishing) return
-      endShown = true
-      endCard.visibility = View.VISIBLE
-      endCard.alpha = 0f
-      endCard.animate().alpha(1f).setDuration(250).start()
-    }
+    var introTimed = false
 
     try {
       splashPlayer = ExoPlayer.Builder(this).build().also { exo ->
@@ -63,13 +53,13 @@ class SplashIntroActivity : AppCompatActivity() {
         exo.addListener(object : Player.Listener {
           override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) proceedToHome()
-            if (state == Player.STATE_READY && !endShown) {
+            if (state == Player.STATE_READY && !introTimed) {
+              introTimed = true
               val dur = exo.duration
               if (dur in 2000L..20000L) {
                 watchdog.removeCallbacksAndMessages(null)
                 watchdog.postDelayed({ proceedToHome() }, dur + 700L)
-                watchdog.postDelayed({ showEndCard() }, dur - 1000L)
-              } else watchdog.postDelayed({ showEndCard() }, 9000L)
+              }
             }
           }
           override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -89,12 +79,7 @@ class SplashIntroActivity : AppCompatActivity() {
   private fun showFallbackAndProceed(fallback: LinearLayout) {
     if (navigated || isFinishing) return
     fallback.visibility = View.VISIBLE
-    val logo = findViewById<ImageView>(R.id.ivSplashLogo)
-    val title = findViewById<TextView>(R.id.tvSplashTitle)
     val pb = findViewById<ProgressBar>(R.id.pbSplash)
-    logo.scaleX = 0.35f; logo.scaleY = 0.35f; logo.alpha = 0f; title.alpha = 0f
-    logo.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(800).start()
-    title.animate().alpha(1f).setStartDelay(250).setDuration(700).start()
     ObjectAnimator.ofInt(pb, "progress", 0, 100).setDuration(1500).start()
     watchdog.removeCallbacksAndMessages(null)
     watchdog.postDelayed({ proceedToHome() }, 1650L)
@@ -351,7 +336,7 @@ class HomeActivity : AppCompatActivity() {
 
   private fun showQuickPlaylistsPopup() {
     val pls = SecurityVault.getPlaylists(this).toMutableList()
-    if (pls.isEmpty()) { askPinIfLocked { startActivity(Intent(this, ActivationActivity::class.java)) }; return }
+    if (pls.isEmpty()) { startActivity(Intent(this, ActivationActivity::class.java)); return }
     val curIdx = SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)
     val labels = pls.mapIndexed { idx, p ->
       val badge08 = if(idx!=curIdx) "⚪" else if(TvLists07.lastPlayed==p.id) "🟢 [نشط]" else "◉ [محدد]"
