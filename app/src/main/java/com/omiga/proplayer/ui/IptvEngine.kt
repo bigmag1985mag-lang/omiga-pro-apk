@@ -780,40 +780,62 @@ object IptvRepository {
             if (!processedIds.contains(msgId)) {
               val dec = SecurityVault.decryptCloudRelayMsg(ctx, ev.optString("message"))
               if (dec != null) {
-                val _arr = dec.optJSONArray("playlists")
-                val _items = ArrayList<org.json.JSONObject>()
-                if (_arr != null) {
-                  // The portal sends the full list; an empty array intentionally means delete all portal entries.
-                  for (_i in 0 until _arr.length()) _items.add(_arr.getJSONObject(_i))
-                } else if (dec.optString("url").isNotEmpty()) {
-                  _items.add(dec)
-                }
-                val hasAuthoritativeList = _arr != null || _items.isNotEmpty()
-                if (hasAuthoritativeList) {
-                  val existing = SecurityVault.getPlaylists(ctx)
-                  // Keep manually-added app playlists; replace only entries previously received from the portal.
-                  val manual = existing.filterNot { it.id.startsWith("pl_") }
-                  val remote = ArrayList<PlaylistConfig>()
-                  for ((_k, _it) in _items.withIndex()) {
-                    val pin = _it.optString("pin").trim()
-                    if (pin.length == 4) SecurityVault.setPinHash(ctx, SecurityVault.sha256(pin))
-                    var _t = _it.optString("type", "m3u").lowercase()
-                    if (_t == "xc") _t = "xtream"
-                    remote.add(PlaylistConfig("pl_${msgId}_$_k", _it.optString("name", "OMIGA VIP"), _t, _it.optString("url"), _it.optString("user"), _it.optString("pass"), _it.optString("mac", _it.optString("smac"))))
-                  }
-                  // Deduplicate duplicate portal entries only; never compare against or discard manual entries.
-                  val merged = (manual + remote.distinctBy { it.serverUrl }).toMutableList()
-                  SecurityVault.savePlaylists(ctx, merged)
-                  if (merged.isNotEmpty()) {
-                    val active = if (remote.isNotEmpty()) manual.size.coerceAtMost(merged.lastIndex)
-                      else SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)
-                    SecurityVault.setActiveIndex(ctx, active)
-                  } else {
-                    SecurityVault.setActiveIndex(ctx, 0)
-                  }
-                  clearAllCache()
-                  if (remote.isNotEmpty()) activated = true
-                  // Mark even empty-list updates processed, otherwise the delete repeats on every poll.
+                fun cloudValue(o: org.json.JSONObject, vararg keys: String): String {
+                                                            for (key in keys) {
+                                                                val value = o.optString(key).trim()
+                                                                if (value.isNotEmpty()) return value
+                                                            }
+                                                            return ""
+                                                        }
+                                                        val _arr = dec.optJSONArray("playlists")
+                                                        val _items = ArrayList<org.json.JSONObject>()
+                                                        if (_arr != null) {
+                                                            for (_i in 0 until _arr.length()) _items.add(_arr.getJSONObject(_i))
+                                                        } else if (dec.optString("url").isNotEmpty() || dec.optString("serverUrl").isNotEmpty() || dec.optString("host").isNotEmpty()) {
+                                                            _items.add(dec)
+                                                        }
+                                                        val hasAuthoritativeList = _arr != null || _items.isNotEmpty()
+                                                        if (hasAuthoritativeList) {
+                                                            val existing = SecurityVault.getPlaylists(ctx)
+                                                            val manual = existing.filterNot { it.id.startsWith("pl_") }
+                                                            val remote = ArrayList<PlaylistConfig>()
+                                                            for ((_k, _it) in _items.withIndex()) {
+                                                                val pin = cloudValue(_it, "pin")
+                                                                if (pin.length == 4) SecurityVault.setPinHash(ctx, SecurityVault.sha256(pin))
+                                                                var type = cloudValue(_it, "type").ifEmpty { "m3u" }.lowercase()
+                                                                type = when (type) {
+                                                                    "xc", "xstream", "xtream_codes", "xtream codes" -> "xtream"
+                                                                    "m3u8", "playlist" -> "m3u"
+                                                                    "stalker_portal", "stalker portal" -> "stalker"
+                                                                    else -> type
+                                                                }
+                                                                var url = cloudValue(_it, "url", "serverUrl", "host", "server")
+                                                                if (url.isNotEmpty() && !url.startsWith("http")) url = "http://$url"
+                                                                val user = cloudValue(_it, "user", "username")
+                                                                val pass = cloudValue(_it, "pass", "password")
+                                                                val macAddress = cloudValue(_it, "mac", "smac", "macAddress")
+                                                                val valid = url.isNotEmpty() && when (type) {
+                                                                    "xtream" -> user.isNotEmpty() && pass.isNotEmpty()
+                                                                    "stalker" -> macAddress.isNotEmpty()
+                                                                    "m3u" -> true
+                                                                    else -> false
+                                                                }
+                                                                if (!valid) continue
+                                                                remote.add(PlaylistConfig("pl_${msgId}_$_k", cloudValue(_it, "name").ifEmpty { "OMIGA VIP" }, type, url, user, pass, macAddress))
+                                                            }
+                                                            val uniqueRemote = remote.distinctBy { listOf(it.type, it.serverUrl, it.username, it.password, it.macAddress) }
+                                                            val merged = (manual + uniqueRemote).toMutableList()
+                                                            SecurityVault.savePlaylists(ctx, merged)
+                                                            if (merged.isNotEmpty()) {
+                                                                val active = if (uniqueRemote.isNotEmpty()) manual.size.coerceAtMost(merged.lastIndex)
+                                                                else SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)
+                                                                SecurityVault.setActiveIndex(ctx, active)
+                                                            } else {
+                                                                SecurityVault.setActiveIndex(ctx, 0)
+                                                            }
+                                                            clearAllCache()
+                                                            if (uniqueRemote.isNotEmpty()) activated = true
+                                                            // Mark even empty-list updates processed, otherwise the delete repeats on every poll.
                   processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
                 }
               }
