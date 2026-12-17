@@ -2,8 +2,7 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 android {
   namespace 'com.omiga.proplayer'; compileSdk 34
   defaultConfig { applicationId "com.omiga.proplayer.trial"; minSdk 21; targetSdk 34; versionCode 74; versionName "V1.7" }
-  signingConfigs { release { storeFile file("omiga.jks"); storePassword "omiga2025"; keyAlias "omiga"; keyPassword "omiga2025" } }
-  buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+  buildTypes { release {  minifyEnabled false } }
   lint { checkReleaseBuilds false; abortOnError false }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
   kotlinOptions { jvmTarget = '17' }
@@ -17,28 +16,3 @@ dependencies {
   implementation 'com.squareup.okhttp3:okhttp:4.12.0'; implementation 'com.github.bumptech.glide:glide:4.16.0'
   implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
 }
-
-// Opt-in torrent pilot: activated only after explicit consent on API 28+.
-configurations { torrentNative { transitive = false } }
-dependencies {
-  implementation 'org.libtorrent4j:libtorrent4j:2.1.0-39'
-  for (abi in ['arm','arm64','x86','x86_64']) torrentNative "org.libtorrent4j:libtorrent4j-android-${abi}:2.1.0-39"
-}
-android.sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir('generated/omigaTorrentJni'))
-tasks.register('extractTorrentNative', Sync) {
- from({ configurations.torrentNative.collect { zipTree(it) } }) {
-   include 'lib/**/libtorrent4j.so'
-   eachFile { it.path = it.path.substring(4) }
-   includeEmptyDirs = false
- }
- into layout.buildDirectory.dir('generated/omigaTorrentJni')
- duplicatesStrategy = DuplicatesStrategy.FAIL
- doLast {
-  def root = layout.buildDirectory.dir('generated/omigaTorrentJni').get().asFile
-  for (abi in ['armeabi-v7a','arm64-v8a','x86','x86_64']) {
-   def so = new File(root, "${abi}/libtorrent4j.so")
-   if (!so.isFile() || so.length() < 100000) throw new GradleException("Missing torrent native library for ${abi}")
-  }
- }
-}
-tasks.named('preBuild').configure { dependsOn tasks.named('extractTorrentNative') }

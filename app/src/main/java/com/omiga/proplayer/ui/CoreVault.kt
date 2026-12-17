@@ -27,7 +27,7 @@ import javax.crypto.spec.*
 import kotlin.math.abs
 
 enum class ContentMode { LIVE, MOVIES, SERIES, FAVORITES, QURAN }
-data class PlaylistConfig(val id: String, val name: String, val type: String, val serverUrl: String, val username: String = "", val password: String = "", val macAddress: String = "", val epgUrl: String = "")
+data class PlaylistConfig(val id: String, val name: String, val type: String, val serverUrl: String, val username: String = "", val password: String = "", val macAddress: String = "", val epgUrl: String = "", val pinHash: String = "")
 data class CategoryGroup(val id: String, val name: String, val count: Int = 0)
 data class StreamChannel(
   val id: String, val num: Int, val name: String, val logo: String, val groupName: String,
@@ -329,7 +329,7 @@ object SecurityVault {
     val arr = JSONArray()
     list.forEach { p -> arr.put(JSONObject().apply {
       put("id", p.id); put("name", p.name); put("type", p.type); put("server_url", p.serverUrl)
-      put("username", p.username); put("password", p.password); put("mac_address", p.macAddress); put("epg_url", p.epgUrl)
+      put("username", p.username); put("password", p.password); put("mac_address", p.macAddress); put("epg_url", p.epgUrl); put("pin_hash", p.pinHash)
     }) }
     sp(ctx).edit().putString("vault_pl", encryptText(arr.toString())).apply()
   }
@@ -341,7 +341,7 @@ object SecurityVault {
       val arr = JSONArray(json)
       (0 until arr.length()).map { i -> val o = arr.getJSONObject(i)
         PlaylistConfig(o.optString("id"), o.optString("name", "OMIGA VIP"), o.optString("type", "xtream"),
-          o.optString("server_url"), o.optString("username"), o.optString("password"), o.optString("mac_address"), o.optString("epg_url"))
+          o.optString("server_url"), o.optString("username"), o.optString("password"), o.optString("mac_address"), o.optString("epg_url"), o.optString("pin_hash"))
       }
     } catch (_: Exception) { emptyList() }
   }

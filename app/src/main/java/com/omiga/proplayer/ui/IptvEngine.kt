@@ -872,10 +872,11 @@ object IptvRepository {
                                                         if (hasAuthoritativeList) {
                                                             val existing = SecurityVault.getPlaylists(ctx)
                                                             val manual = existing.filterNot { it.id.startsWith("pl_") }
+                                                            val oldPinHashes = existing.filter { it.id.startsWith("pl_") && it.pinHash.isNotEmpty() }
+                                                              .associate { listOf(it.type.lowercase(), it.serverUrl, it.username, it.password, it.macAddress) to it.pinHash }
                                                             val remote = ArrayList<PlaylistConfig>()
                                                             for ((_k, _it) in _items.withIndex()) {
-                                                                val pin = cloudValue(_it, "pin")
-                                                                if (pin.length == 4) SecurityVault.setPinHash(ctx, SecurityVault.sha256(pin))
+                                                                val pin = cloudValue(_it, "pin").trim()
                                                                 var type = cloudValue(_it, "type").ifEmpty { "m3u" }.lowercase()
                                                                 type = when (type) {
                                                                     "xc", "xstream", "xtream_codes", "xtream codes" -> "xtream"
@@ -895,7 +896,9 @@ object IptvRepository {
                                                                     else -> false
                                                                 }
                                                                 if (!valid) continue
-                                                                remote.add(PlaylistConfig("pl_${msgId}_$_k", cloudValue(_it, "name").ifEmpty { "OMIGA VIP" }, type, url, user, pass, macAddress))
+                                                                val pinIdentity = listOf(type.lowercase(), url, user, pass, macAddress)
+                                                                val pinHash = if (pin.matches(Regex("\\d{4}"))) SecurityVault.sha256(pin) else oldPinHashes[pinIdentity].orEmpty()
+                                                                remote.add(PlaylistConfig("pl_${msgId}_$_k", cloudValue(_it, "name").ifEmpty { "OMIGA VIP" }, type, url, user, pass, macAddress, pinHash = pinHash))
                                                             }
                                                             val uniqueRemote = remote.distinctBy { listOf(it.type, it.serverUrl, it.username, it.password, it.macAddress) }
                                                             val merged = (manual + uniqueRemote).toMutableList()
