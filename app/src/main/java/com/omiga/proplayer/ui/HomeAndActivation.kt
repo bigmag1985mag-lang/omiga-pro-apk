@@ -318,6 +318,7 @@ class HomeActivity : AppCompatActivity() {
     fun finish(name: String, url: String, user: String, pass: String, mac: String) {
       pls[idx] = p.copy(name = name.ifEmpty { p.name }, serverUrl = url.ifEmpty { p.serverUrl }, username = user, password = pass, macAddress = mac)
       SecurityVault.savePlaylists(this, pls)
+      IptvRepository.syncRemoteActivationsToPortal(applicationContext)
       IptvRepository.clearAllCache(); updateLabel(); refreshHistoryRow()
       Toast.makeText(this, "✅ تم حفظ التعديل", Toast.LENGTH_SHORT).show()
     }
@@ -357,7 +358,7 @@ class HomeActivity : AppCompatActivity() {
                 val prev08=SecurityVault.getActiveIndex(this).coerceIn(0,items08.lastIndex)
                 items08.removeAt(index08)
                 val next08=if(items08.isEmpty())0 else (if(index08<prev08)prev08-1 else prev08).coerceIn(0,items08.lastIndex)
-                SecurityVault.savePlaylists(this,items08);SecurityVault.setActiveIndex(this,next08)
+                SecurityVault.savePlaylists(this,items08);IptvRepository.syncRemoteActivationsToPortal(applicationContext);SecurityVault.setActiveIndex(this,next08)
                 IptvRepository.clearAllCache();updateLabel();refreshHistoryRow()
               }
             }.show()
@@ -378,7 +379,11 @@ class HomeActivity : AppCompatActivity() {
     super.onResume(); IptvRepository.prefetchActive(this) /* OMIGA-TURBO-V35 */; ImmersiveHelper.applyLandscapeFullscreen(this); updateLabel(); refreshHistoryRow()
     h.removeCallbacks(clockRun); h.post(clockRun)
     h.removeCallbacks(heroSlideRun); h.postDelayed(heroSlideRun, 600L)
-    lifecycleScope.launch { if (IptvRepository.checkGlobalCloudActivation(this@HomeActivity)) { updateLabel(); refreshHistoryRow() } }
+    lifecycleScope.launch {
+      val gotNew = IptvRepository.checkGlobalCloudActivation(this@HomeActivity)
+      IptvRepository.syncRemoteActivationsToPortal(applicationContext)
+      if (gotNew) { updateLabel(); refreshHistoryRow() }
+    }
   }
 
   override fun onPause() { super.onPause(); h.removeCallbacks(clockRun); h.removeCallbacks(heroSlideRun) }

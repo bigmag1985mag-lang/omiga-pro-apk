@@ -43,7 +43,7 @@ object InternalHlsTsEngine {
   private val vividHdrMatrix = vividMatrix(0.2627f, 0.6780f, 0.0593f)
 
   private fun vividMatrix(redWeight: Float, greenWeight: Float, blueWeight: Float): FloatArray {
-    val saturation = 1.12f
+    val saturation = 1.05f
     val red = redWeight * (1f - saturation)
     val green = greenWeight * (1f - saturation)
     val blue = blueWeight * (1f - saturation)
@@ -57,7 +57,7 @@ object InternalHlsTsEngine {
 
   fun applyVividColors(player: ExoPlayer) {
     val saturation = RgbMatrix { _, useHdr -> if (useHdr) vividHdrMatrix else vividSdrMatrix }
-    player.setVideoEffects(listOf(Contrast(0.05f), saturation))
+    player.setVideoEffects(listOf(Contrast(0.02f), saturation))
   }
 
   fun buildHttpFactory(ctx: Context): DefaultHttpDataSource.Factory {

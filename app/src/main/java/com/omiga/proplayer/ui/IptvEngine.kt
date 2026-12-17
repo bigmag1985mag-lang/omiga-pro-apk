@@ -3,6 +3,8 @@ package com.omiga.proplayer.ui
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.*
 import org.json.*
 import java.io.*
@@ -44,6 +46,7 @@ object IptvRepository {
   private val expiryCache = ConcurrentHashMap<String, String>()
   private val omigaInflight = ConcurrentHashMap<String, Deferred<List<StreamChannel>>>()
   private val omigaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val portalSyncMutex = Mutex()
   private val OMIGA_SE_RX = Regex("""s\d{1,2}[\s._-]*e\d{1,2}""", RegexOption.IGNORE_CASE)
   private val stalkerCache = ConcurrentHashMap<String, StalkerAuthSession>()
   private val stalkerProfileCache = ConcurrentHashMap<String, String>()
@@ -759,6 +762,78 @@ object IptvRepository {
     } catch (_: Exception) { SeriesDetailMeta(ch.name, ch.groupName, "Series", "★ 8.6", ch.logo, emptyMap()) }
   }
 
+  fun syncRemoteActivationsToPortal(ctx: Context) {
+    val app = ctx.applicationContext
+    omigaScope.launch {
+      portalSyncMutex.withLock {
+        val prefs = app.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE)
+        try {
+          val remote = SecurityVault.getPlaylists(app).filter { it.id.startsWith("pl_") }
+          prefs.edit().putBoolean("initialized", true).apply()
+          val playlists = JSONArray()
+          remote.forEach { playlist ->
+            val type = when (playlist.type.lowercase()) {
+              "xtream", "xc" -> "xc"
+              "stalker", "stalker_portal" -> "stalker"
+              else -> "m3u"
+            }
+            playlists.put(JSONObject().apply {
+              put("type", type)
+              put("name", playlist.name)
+              put("url", playlist.serverUrl)
+              put("user", playlist.username)
+              put("pass", playlist.password)
+              put("mac", playlist.macAddress)
+            })
+          }
+          val canonical = JSONObject().put("playlists", playlists).toString()
+          val fingerprint = SecurityVault.sha256(canonical)
+          if (fingerprint == prefs.getString("fingerprint", "")) return@withLock
+          val topic = SecurityVault.getGlobalCloudTopic(app)
+          val payload = JSONObject()
+            .put("action", "device_state")
+            .put("updated_at", System.currentTimeMillis())
+            .put("playlists", playlists)
+          val record = JSONObject()
+            .put("id", "device_${System.currentTimeMillis()}")
+            .put("time", System.currentTimeMillis() / 1000L)
+            .put("event", "message")
+            .put("topic", topic)
+            .put("message", SecurityVault.encryptCloudRelayMsg(app, payload))
+          val requestBody = okhttp3.RequestBody.create(
+            okhttp3.MediaType.parse("application/json; charset=utf-8"),
+            record.toString()
+          )
+          val request = Request.Builder()
+            .url("https://kvdb.io/omiga_pro_v5_2kh1z/$topic")
+            .header("User-Agent", "OMIGA-Device-Sync")
+            .put(requestBody)
+            .build()
+          val response = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
+            .newCall(request).execute().use { it.isSuccessful }
+          if (response) {
+            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).apply()
+          } else {
+            schedulePortalSyncRetry(app, prefs)
+          }
+        } catch (_: Exception) {
+          schedulePortalSyncRetry(app, prefs)
+        }
+      }
+    }
+  }
+
+  private fun schedulePortalSyncRetry(ctx: Context, prefs: android.content.SharedPreferences) {
+    val attempt = prefs.getInt("retry_attempt", 0)
+    val delays = longArrayOf(5000L, 15000L, 60000L)
+    if (attempt >= delays.size) return
+    prefs.edit().putInt("retry_attempt", attempt + 1).apply()
+    omigaScope.launch {
+      delay(delays[attempt])
+      syncRemoteActivationsToPortal(ctx)
+    }
+  }
+
   suspend fun checkGlobalCloudActivation(ctx: Context): Boolean = withContext(Dispatchers.IO) {
     try {
       val topic = SecurityVault.getGlobalCloudTopic(ctx)
@@ -826,6 +901,9 @@ object IptvRepository {
                                                             val uniqueRemote = remote.distinctBy { listOf(it.type, it.serverUrl, it.username, it.password, it.macAddress) }
                                                             val merged = (manual + uniqueRemote).toMutableList()
                                                             SecurityVault.savePlaylists(ctx, merged)
+                                                            ctx.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE)
+                                                              .edit().putBoolean("initialized", true).apply()
+                                                            syncRemoteActivationsToPortal(ctx)
                                                             if (merged.isNotEmpty()) {
                                                                 val active = if (uniqueRemote.isNotEmpty()) manual.size.coerceAtMost(merged.lastIndex)
                                                                 else SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)

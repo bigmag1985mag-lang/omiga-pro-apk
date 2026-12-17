@@ -278,6 +278,13 @@ object SecurityVault {
   fun sha256(s: String): String = sha256Bytes(s).joinToString("") { "%02x".format(it) }
   fun getGlobalCloudTopic(ctx: Context) = "omiga_v4_" + sha256("OMIGA_TOPIC:${getVirtualMac(ctx).replace(":", "").lowercase()}:${getDeviceKey(ctx)}").substring(0, 24)
 
+  fun encryptCloudRelayMsg(ctx: Context, payload: JSONObject): String {
+    val kb = sha256Bytes("OMIGA_ENC:${getVirtualMac(ctx).replace(":", "").lowercase()}:${getDeviceKey(ctx)}")
+    val raw = payload.toString().toByteArray(Charsets.UTF_8)
+    val out = ByteArray(raw.size) { i -> (raw[i].toInt() xor kb[i % 32].toInt()).toByte() }
+    return Base64.encodeToString(out, Base64.NO_WRAP)
+  }
+
   fun decryptCloudRelayMsg(ctx: Context, b64: String): JSONObject? = try {
     val kb = sha256Bytes("OMIGA_ENC:${getVirtualMac(ctx).replace(":", "").lowercase()}:${getDeviceKey(ctx)}")
     val raw = Base64.decode(b64.trim(), Base64.DEFAULT)
