@@ -6,6 +6,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.*
 import java.io.*
 import java.net.URLEncoder
@@ -800,10 +802,7 @@ object IptvRepository {
             .put("event", "message")
             .put("topic", topic)
             .put("message", SecurityVault.encryptCloudRelayMsg(app, payload))
-          val requestBody = okhttp3.RequestBody.create(
-            okhttp3.MediaType.parse("application/json; charset=utf-8"),
-            record.toString()
-          )
+          val requestBody = record.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
           val request = Request.Builder()
             .url("https://kvdb.io/omiga_pro_v5_2kh1z/$topic")
             .header("User-Agent", "OMIGA-Device-Sync")
