@@ -14,8 +14,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.*
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.effect.Contrast
-import androidx.media3.effect.RgbMatrix
 import androidx.media3.exoplayer.*
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.*
@@ -39,25 +37,9 @@ import java.util.*
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object InternalHlsTsEngine {
-  private val vividSdrMatrix = vividMatrix(0.2126f, 0.7152f, 0.0722f)
-  private val vividHdrMatrix = vividMatrix(0.2627f, 0.6780f, 0.0593f)
-
-  private fun vividMatrix(redWeight: Float, greenWeight: Float, blueWeight: Float): FloatArray {
-    val saturation = 1.05f
-    val red = redWeight * (1f - saturation)
-    val green = greenWeight * (1f - saturation)
-    val blue = blueWeight * (1f - saturation)
-    return floatArrayOf(
-      red + saturation, red, red, 0f,
-      green, green + saturation, green, 0f,
-      blue, blue, blue + saturation, 0f,
-      0f, 0f, 0f, 1f
-    )
-  }
-
-  fun applyVividColors(player: ExoPlayer) {
-    val saturation = RgbMatrix { _, useHdr -> if (useHdr) vividHdrMatrix else vividSdrMatrix }
-    player.setVideoEffects(listOf(Contrast(0.02f), saturation))
+  // Preserve the stream's native SDR/HDR colors; do not add app-side saturation or contrast.
+  fun applyNaturalColors(player: ExoPlayer) {
+    player.setVideoEffects(emptyList())
   }
 
   fun buildHttpFactory(ctx: Context): DefaultHttpDataSource.Factory {
@@ -75,7 +57,7 @@ object InternalHlsTsEngine {
     val lc = DefaultLoadControl.Builder().setBufferDurationsMs(if (bm == 0 || fast) 4000 else 12000, if (bm == 2) 55000 else 35000, if (bm == 2) 1400 else if (fast) 850 else 1000, 2000).setPrioritizeTimeOverSizeThresholds(true).build()
     val rf = DefaultRenderersFactory(app).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER).setEnableDecoderFallback(true)
     val ts = DefaultTrackSelector(app).apply { parameters = buildUponParameters().clearVideoSizeConstraints().setExceedRendererCapabilitiesIfNecessary(true).build() }
-    return ExoPlayer.Builder(app, rf).setTrackSelector(ts).setLoadControl(lc).setWakeMode(C.WAKE_MODE_NETWORK).setMediaSourceFactory(DefaultMediaSourceFactory(buildHttpFactory(app), buildExtractors())).build().also { applyVividColors(it) }
+    return ExoPlayer.Builder(app, rf).setTrackSelector(ts).setLoadControl(lc).setWakeMode(C.WAKE_MODE_NETWORK).setMediaSourceFactory(DefaultMediaSourceFactory(buildHttpFactory(app), buildExtractors())).build().also { applyNaturalColors(it) }
   }
   fun obtainSharedPlayer(ctx: Context): ExoPlayer = PlayerSession.sharedPlayer ?: build4kPlayer(ctx, true).also { PlayerSession.sharedPlayer = it }
 
@@ -510,7 +492,7 @@ class MultiScreenActivity : AppCompatActivity() {
         .setTrackSelector(trackSelector)
         .build()
 
-      InternalHlsTsEngine.applyVividColors(p)
+      InternalHlsTsEngine.applyNaturalColors(p)
       p.volume = if (i == 0) 1f else 0f
       players[i] = p
       views[i].player = p
@@ -824,7 +806,7 @@ class FullPlayerActivity : AppCompatActivity() {
   private val hideRun = Runnable { hud.visibility = View.GONE }
   private val hideDrawerRun = Runnable { leftDrawer.visibility = View.GONE }
   private val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FIT)
-  private var mIdx = 2; private var fallbackTried = false; private var curUrl = ""
+  private var mIdx = 0; private var fallbackTried = false; private var curUrl = ""
 
   private val progRun = object : Runnable {
     override fun run() {
@@ -872,7 +854,7 @@ class FullPlayerActivity : AppCompatActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState); SoundHelper.init(this); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); ImmersiveHelper.applyLandscapeFullscreen(this); setContentView(R.layout.activity_full_player)
-    pv = findViewById(R.id.fullPlayerView); pv.keepScreenOn = true; hud = findViewById(R.id.hudOverlay); quranBox = findViewById(R.id.quranVisualBox)
+    pv = findViewById(R.id.fullPlayerView); pv.keepScreenOn = true; pv.resizeMode = modes[mIdx]; hud = findViewById(R.id.hudOverlay); quranBox = findViewById(R.id.quranVisualBox)
     liveOsdBar = findViewById(R.id.liveOsdBar); netflixOsdBox = findViewById(R.id.netflixOsdBox)
     ivMushafPage = findViewById(R.id.ivMushafPage); tvMushafBadge = findViewById(R.id.tvMushafPageBadge)
     tvQuranTitle = findViewById(R.id.tvQuranSurahHeader); tvQuranSub = findViewById(R.id.tvQuranReciterSub); tvQuranAyah = findViewById(R.id.tvQuranAyahLive)

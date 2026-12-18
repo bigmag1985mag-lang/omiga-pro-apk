@@ -318,7 +318,7 @@ class HomeActivity : AppCompatActivity() {
     fun finish(name: String, url: String, user: String, pass: String, mac: String) {
       pls[idx] = p.copy(name = name.ifEmpty { p.name }, serverUrl = url.ifEmpty { p.serverUrl }, username = user, password = pass, macAddress = mac)
       SecurityVault.savePlaylists(this, pls)
-      IptvRepository.syncRemoteActivationsToPortal(applicationContext)
+      IptvRepository.syncRemoteActivationsToPortal(applicationContext, forceLocalState = true)
       IptvRepository.clearAllCache(); updateLabel(); refreshHistoryRow()
       Toast.makeText(this, "✅ تم حفظ التعديل", Toast.LENGTH_SHORT).show()
     }
@@ -349,7 +349,7 @@ class HomeActivity : AppCompatActivity() {
             val next08 = if (items08.isEmpty()) 0 else
               (if (index08 < prev08) prev08 - 1 else prev08).coerceIn(0, items08.lastIndex)
             SecurityVault.savePlaylists(this, items08)
-            IptvRepository.syncRemoteActivationsToPortal(applicationContext)
+            IptvRepository.syncRemoteActivationsToPortal(applicationContext, forceLocalState = true)
             SecurityVault.setActiveIndex(this, next08)
             IptvRepository.clearAllCache()
             updateLabel()
