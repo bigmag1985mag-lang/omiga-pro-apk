@@ -880,7 +880,7 @@ class FullPlayerActivity : AppCompatActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState); SoundHelper.init(this); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); ImmersiveHelper.applyLandscapeFullscreen(this); setContentView(R.layout.activity_full_player)
-    pv = findViewById(R.id.fullPlayerView); pv.keepScreenOn = true; pv.surfaceType = PlayerView.SURFACE_TYPE_TEXTURE_VIEW; pv.resizeMode = modes[mIdx]; hud = findViewById(R.id.hudOverlay); quranBox = findViewById(R.id.quranVisualBox)
+    pv = findViewById(R.id.fullPlayerView); pv.keepScreenOn = true; pv.resizeMode = modes[mIdx]; hud = findViewById(R.id.hudOverlay); quranBox = findViewById(R.id.quranVisualBox)
     liveOsdBar = findViewById(R.id.liveOsdBar); netflixOsdBox = findViewById(R.id.netflixOsdBox)
     ivMushafPage = findViewById(R.id.ivMushafPage); tvMushafBadge = findViewById(R.id.tvMushafPageBadge)
     tvQuranTitle = findViewById(R.id.tvQuranSurahHeader); tvQuranSub = findViewById(R.id.tvQuranReciterSub); tvQuranAyah = findViewById(R.id.tvQuranAyahLive)
