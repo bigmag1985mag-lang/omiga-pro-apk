@@ -7,7 +7,7 @@
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <application android:allowBackup="true" android:largeHeap="true" android:hardwareAccelerated="true"
     android:banner="@drawable/custom_banner" android:icon="@drawable/custom_logo" android:roundIcon="@drawable/custom_logo"
-    android:label="OMIGA PRO V1.7" android:usesCleartextTraffic="true" android:supportsRtl="false" android:theme="@style/Theme.OmigaPro">
+    android:label="OMIGA PRO PLAYER V2.1" android:usesCleartextTraffic="true" android:supportsRtl="false" android:theme="@style/Theme.OmigaPro">
     <activity android:name=".ui.SplashIntroActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
     </activity>

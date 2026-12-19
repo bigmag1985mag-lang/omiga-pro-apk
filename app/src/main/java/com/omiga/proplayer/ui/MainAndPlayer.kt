@@ -105,6 +105,9 @@ class MainTiviActivity : AppCompatActivity() {
     miniView = findViewById(R.id.miniPlayerView); liveThreePane = findViewById(R.id.liveThreePane)
     val rad = 15f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
     miniView.outlineProvider = rp; miniView.clipToOutline = true
+    val miniBox = findViewById<View>(R.id.miniPlayerContainer)
+    val rpBox = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad + 3f * resources.displayMetrics.density) } }
+    miniBox.outlineProvider = rpBox; miniBox.clipToOutline = true
     findViewById<ImageView>(R.id.ivMiniQuranArt)?.apply { outlineProvider = rp; clipToOutline = true }
     tvHeader = findViewById(R.id.tvPlaylistHeader); tvTitle = findViewById(R.id.tvPreviewTitle); tvTime = findViewById(R.id.tvPreviewTime); tvDesc = findViewById(R.id.tvPreviewDesc); tvClock = findViewById(R.id.tvClockTop); tvExpiry = findViewById(R.id.tvSubscriptionExpiry)
     val rvG = findViewById<RecyclerView>(R.id.rvGroups); rvChannels = findViewById(R.id.rvChannelsEpg); rvPosters = findViewById(R.id.rvPosterGrid)
@@ -181,9 +184,14 @@ class MainTiviActivity : AppCompatActivity() {
   private fun autoPlayOnce() {
     if (omigaAutoPlayed || isFinishing || mode != ContentMode.LIVE || curList.isEmpty()) return
     omigaAutoPlayed = true
-    if (PlayerSession.sharedPlayer?.isPlaying == true) return
     val last = PlayerSession.playingUrl ?: ""
     var idx = if (last.isNotEmpty()) curList.indexOfFirst { it.streamUrl == last } else -1
+    if (PlayerSession.sharedPlayer?.isPlaying == true) {
+      if (idx >= 0) return
+      PlayerSession.sharedPlayer?.stop()
+      PlayerSession.sharedPlayer?.clearMediaItems()
+      PlayerSession.playingUrl = ""
+    }
     if (mode!=ContentMode.LIVE && idx<0)idx=0
     if (idx < 0) idx = curList.indexOfFirst { row14 ->
       val n14=row14.name.trim()
@@ -298,6 +306,16 @@ class MainTiviActivity : AppCompatActivity() {
     val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)] else null
     // OMIGA_V14_PATCH_01
     liveId07 = if(mode == ContentMode.LIVE) pl?.id.orEmpty() else ""
+    val newPlId07 = pl?.id.orEmpty()
+    if (loadedPlId07.isNotEmpty() && newPlId07.isNotEmpty() && newPlId07 != loadedPlId07) {
+      PlayerSession.sharedPlayer?.stop()
+      PlayerSession.sharedPlayer?.clearMediaItems()
+      PlayerSession.playingUrl = ""
+      PlayerSession.channelList = emptyList()
+      PlayerSession.currentIndex = 0
+      previewId = null
+    }
+    loadedPlId07 = newPlId07
     val deferStalkerExpiry = mode == ContentMode.LIVE && pl != null
     if (deferStalkerExpiry) {
         ++expiryRequest
@@ -387,6 +405,7 @@ class MainTiviActivity : AppCompatActivity() {
   }
 
   private var liveId07 = ""
+  private var loadedPlId07 = ""
   private val miniRetry05 = OmigaRetry05 { p ->
     mode == ContentMode.LIVE && miniView.player === p && !openingFull &&
         !isFinishing && PlayerSession.sharedPlayer === p
@@ -419,6 +438,13 @@ class MainTiviActivity : AppCompatActivity() {
   }
   override fun onResume() {
     super.onResume()
+    if (mode != ContentMode.QURAN && loadedPlId07.isNotEmpty()) {
+      val plsNow = SecurityVault.getPlaylists(this)
+      val activeNow = if (plsNow.isEmpty()) null else plsNow[SecurityVault.getActiveIndex(this).coerceIn(0, plsNow.lastIndex)]
+      if (activeNow != null && activeNow.id != loadedPlId07) {
+        loadStreams()
+      }
+    }
     val returning05 = openingFull
     if(returning05 && mode==ContentMode.LIVE){
       val picked14=PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)
@@ -805,7 +831,7 @@ class FullPlayerActivity : AppCompatActivity() {
   private val hh = Handler(Looper.getMainLooper())
   private val hideRun = Runnable { hud.visibility = View.GONE }
   private val hideDrawerRun = Runnable { leftDrawer.visibility = View.GONE }
-  private val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FIT)
+  private val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
   private var mIdx = 0; private var fallbackTried = false; private var curUrl = ""
 
   private val progRun = object : Runnable {
@@ -854,7 +880,7 @@ class FullPlayerActivity : AppCompatActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState); SoundHelper.init(this); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); ImmersiveHelper.applyLandscapeFullscreen(this); setContentView(R.layout.activity_full_player)
-    pv = findViewById(R.id.fullPlayerView); pv.keepScreenOn = true; pv.resizeMode = modes[mIdx]; hud = findViewById(R.id.hudOverlay); quranBox = findViewById(R.id.quranVisualBox)
+    pv = findViewById(R.id.fullPlayerView); pv.keepScreenOn = true; pv.surfaceType = PlayerView.SURFACE_TYPE_TEXTURE_VIEW; pv.resizeMode = modes[mIdx]; hud = findViewById(R.id.hudOverlay); quranBox = findViewById(R.id.quranVisualBox)
     liveOsdBar = findViewById(R.id.liveOsdBar); netflixOsdBox = findViewById(R.id.netflixOsdBox)
     ivMushafPage = findViewById(R.id.ivMushafPage); tvMushafBadge = findViewById(R.id.tvMushafPageBadge)
     tvQuranTitle = findViewById(R.id.tvQuranSurahHeader); tvQuranSub = findViewById(R.id.tvQuranReciterSub); tvQuranAyah = findViewById(R.id.tvQuranAyahLive)
@@ -878,7 +904,7 @@ class FullPlayerActivity : AppCompatActivity() {
 
     pv.setOnClickListener { if (leftDrawer.visibility == View.VISIBLE) leftDrawer.visibility = View.GONE else toggleHud() }
     quranBox.setOnClickListener { toggleHud() }
-    val cycleAsp: (View) -> Unit = { mIdx = (mIdx + 1) % modes.size; pv.resizeMode = modes[mIdx]; showHud() }
+    val cycleAsp: (View) -> Unit = { mIdx = (mIdx + 1) % modes.size; pv.resizeMode = modes[mIdx]; pv.requestLayout(); pv.post { pv.requestLayout() }; showHud() }
 
     findViewById<Button>(R.id.btnTopBack).setOnClickListener { finish() }
     findViewById<Button>(R.id.btnHudGuide).setOnClickListener { finish() }

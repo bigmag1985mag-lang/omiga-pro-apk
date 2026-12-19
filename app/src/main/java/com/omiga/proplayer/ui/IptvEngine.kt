@@ -858,6 +858,7 @@ object IptvRepository {
 
   fun syncRemoteActivationsToPortal(ctx: Context, forceLocalState: Boolean = false) {
     val app = ctx.applicationContext
+    app.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE).edit().putBoolean("sync_pending", true).apply()
     omigaScope.launch {
       portalSyncMutex.withLock {
         val prefs = app.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE)
@@ -872,7 +873,11 @@ object IptvRepository {
           // remote list. Load the per-device snapshot before publishing anything, so an
           // empty first-run state can never erase the phone's saved list.
           if (!initialized && remote.isEmpty() && !forceLocalState) {
-            val snapshot = fetchPortalActivationSnapshot(app, topic) ?: return@withLock
+            val snapshot = fetchPortalActivationSnapshot(app, topic)
+            if (snapshot == null) {
+              prefs.edit().putBoolean("sync_pending", false).apply()
+              return@withLock
+            }
             val items = snapshot.optJSONArray("playlists") ?: throw IOException("Portal snapshot has no playlist list")
             val imported = importPortalPlaylists(allPlaylists, items)
               ?: throw IOException("Portal snapshot contains invalid playlists")
@@ -888,7 +893,10 @@ object IptvRepository {
           // activation instead of publishing [] and overwriting an uninitialized device.
           // Explicit TV edits/deletions are authoritative, including deleting the last item.
           if (forceLocalState) prefs.edit().putBoolean("initialized", true).apply()
-          if (!prefs.getBoolean("initialized", false) && remote.isEmpty()) return@withLock
+          if (!prefs.getBoolean("initialized", false) && remote.isEmpty()) {
+            prefs.edit().putBoolean("sync_pending", false).apply()
+            return@withLock
+          }
           if (remote.isNotEmpty()) prefs.edit().putBoolean("initialized", true).apply()
 
           val playlists = JSONArray()
@@ -911,10 +919,13 @@ object IptvRepository {
           val canonical = remoteSyncCanonical(remote)
           val fingerprint = SecurityVault.sha256(canonical)
           if (restoredFromPortal) {
-            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).apply()
+            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).putBoolean("sync_pending", false).apply()
             return@withLock
           }
-          if (fingerprint == prefs.getString("fingerprint", "")) return@withLock
+          if (fingerprint == prefs.getString("fingerprint", "")) {
+            prefs.edit().putBoolean("sync_pending", false).apply()
+            return@withLock
+          }
           val payload = JSONObject()
             .put("action", "device_state")
             .put("updated_at", System.currentTimeMillis())
@@ -934,7 +945,7 @@ object IptvRepository {
           val response = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
             .newCall(request).execute().use { it.isSuccessful }
           if (response) {
-            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).apply()
+            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).putBoolean("sync_pending", false).apply()
           } else {
             schedulePortalSyncRetry(app, prefs)
           }
@@ -976,7 +987,7 @@ object IptvRepository {
             val localCanon = remoteSyncCanonical(localRemoteNow)
             val syncPrefs = ctx.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE)
             val storedFp = syncPrefs.getString("fingerprint", "") ?: ""
-            val hasUnpublishedLocal = localRemoteNow.isNotEmpty() && storedFp != SecurityVault.sha256(localCanon)
+            val hasUnpublishedLocal = (storedFp.isNotEmpty() && storedFp != SecurityVault.sha256(localCanon)) || syncPrefs.getBoolean("sync_pending", false)
             val snapUpdated = snapshot.optLong("updated_at", 0L)
             val lastApplied = syncPrefs.getLong("last_applied_updated_at", 0L)
             if (importedCanon != localCanon && !hasUnpublishedLocal && snapUpdated >= lastApplied) {
@@ -988,9 +999,13 @@ object IptvRepository {
               SecurityVault.savePlaylists(ctx, mergedNow)
               val prevKey = prevActive?.let { remoteIdentityKey(it) } ?: ""
               val newActive = mergedNow.indexOfFirst { remoteIdentityKey(it) == prevKey }
+              val existingRemoteKeys = localRemoteNow.map { remoteIdentityKey(it) }.toSet()
+              val addedNow = importedNow.firstOrNull { remoteIdentityKey(it) !in existingRemoteKeys }
+              val addedIndex = if (addedNow == null) -1 else mergedNow.indexOfFirst { remoteIdentityKey(it) == remoteIdentityKey(addedNow) }
               SecurityVault.setActiveIndex(
                 ctx,
                 if (mergedNow.isEmpty()) 0
+                else if (addedIndex >= 0) addedIndex
                 else if (newActive >= 0) newActive
                 else SecurityVault.getActiveIndex(ctx).coerceIn(0, mergedNow.lastIndex)
               )
@@ -1080,8 +1095,16 @@ object IptvRepository {
                                                               .edit().putBoolean("initialized", true).putLong("last_applied_updated_at", maxOf(ctx.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE).getLong("last_applied_updated_at", 0L), dec.optLong("updated_at", 0L))).apply()
                                                             syncRemoteActivationsToPortal(ctx)
                                                             if (merged.isNotEmpty()) {
-                                                                val active = if (uniqueRemote.isNotEmpty()) manual.size.coerceAtMost(merged.lastIndex)
-                                                                else SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)
+                                                                val existingKeys = existing.map { listOf(it.type.lowercase(), it.serverUrl, it.username, it.password, it.macAddress) }.toSet()
+                                                                val addedPos = uniqueRemote.indexOfFirst { listOf(it.type.lowercase(), it.serverUrl, it.username, it.password, it.macAddress) !in existingKeys }
+                                                                val prevPl = if (existing.isEmpty()) null else existing[SecurityVault.getActiveIndex(ctx).coerceIn(0, existing.lastIndex)]
+                                                                val prevKey = prevPl?.let { listOf(it.type.lowercase(), it.serverUrl, it.username, it.password, it.macAddress) }
+                                                                val prevPos = if (prevKey == null) -1 else merged.indexOfFirst { listOf(it.type.lowercase(), it.serverUrl, it.username, it.password, it.macAddress) == prevKey }
+                                                                val active = when {
+                                                                    addedPos >= 0 -> manual.size + addedPos
+                                                                    prevPos >= 0 -> prevPos
+                                                                    else -> SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)
+                                                                }
                                                                 SecurityVault.setActiveIndex(ctx, active)
                                                             } else {
                                                                 SecurityVault.setActiveIndex(ctx, 0)
