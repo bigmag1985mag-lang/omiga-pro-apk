@@ -103,10 +103,10 @@ class MainTiviActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState); SoundHelper.init(this); ImmersiveHelper.applyLandscapeFullscreen(this); setContentView(R.layout.activity_main_tivi)
     PhoneFit17.tivi(this)
     miniView = findViewById(R.id.miniPlayerView); liveThreePane = findViewById(R.id.liveThreePane)
-    val rad = 15f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
+    val rad = 16f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
     miniView.outlineProvider = rp; miniView.clipToOutline = true
     val miniBox = findViewById<View>(R.id.miniPlayerContainer)
-    val rpBox = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad + 3f * resources.displayMetrics.density) } }
+    val rpBox = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad + 2f * resources.displayMetrics.density) } }
     miniBox.outlineProvider = rpBox; miniBox.clipToOutline = true
     findViewById<ImageView>(R.id.ivMiniQuranArt)?.apply { outlineProvider = rp; clipToOutline = true }
     tvHeader = findViewById(R.id.tvPlaylistHeader); tvTitle = findViewById(R.id.tvPreviewTitle); tvTime = findViewById(R.id.tvPreviewTime); tvDesc = findViewById(R.id.tvPreviewDesc); tvClock = findViewById(R.id.tvClockTop); tvExpiry = findViewById(R.id.tvSubscriptionExpiry)
@@ -186,12 +186,13 @@ class MainTiviActivity : AppCompatActivity() {
     omigaAutoPlayed = true
     val last = PlayerSession.playingUrl ?: ""
     var idx = if (last.isNotEmpty()) curList.indexOfFirst { it.streamUrl == last } else -1
-    if (PlayerSession.sharedPlayer?.isPlaying == true) {
-      if (idx >= 0) return
-      PlayerSession.sharedPlayer?.stop()
-      PlayerSession.sharedPlayer?.clearMediaItems()
+    val sess07 = PlayerSession.sharedPlayer
+    if (sess07 != null && sess07.playbackState != Player.STATE_IDLE && idx < 0) {
+      sess07.stop(); sess07.clearMediaItems()
       PlayerSession.playingUrl = ""
-    }
+      PlayerSession.channelList = emptyList()
+      PlayerSession.currentIndex = 0
+    } else if (sess07?.isPlaying == true) return
     if (mode!=ContentMode.LIVE && idx<0)idx=0
     if (idx < 0) idx = curList.indexOfFirst { row14 ->
       val n14=row14.name.trim()
@@ -307,7 +308,7 @@ class MainTiviActivity : AppCompatActivity() {
     // OMIGA_V14_PATCH_01
     liveId07 = if(mode == ContentMode.LIVE) pl?.id.orEmpty() else ""
     val newPlId07 = pl?.id.orEmpty()
-    if (loadedPlId07.isNotEmpty() && newPlId07.isNotEmpty() && newPlId07 != loadedPlId07) {
+    if (newPlId07.isNotEmpty() && newPlId07 != loadedPlId07 && PlayerSession.playingUrl.isNotBlank()) {
       PlayerSession.sharedPlayer?.stop()
       PlayerSession.sharedPlayer?.clearMediaItems()
       PlayerSession.playingUrl = ""
@@ -904,7 +905,7 @@ class FullPlayerActivity : AppCompatActivity() {
 
     pv.setOnClickListener { if (leftDrawer.visibility == View.VISIBLE) leftDrawer.visibility = View.GONE else toggleHud() }
     quranBox.setOnClickListener { toggleHud() }
-    val cycleAsp: (View) -> Unit = { mIdx = (mIdx + 1) % modes.size; pv.resizeMode = modes[mIdx]; pv.requestLayout(); pv.post { pv.requestLayout() }; showHud() }
+    val cycleAsp: (View) -> Unit = { mIdx = (mIdx + 1) % modes.size; pv.resizeMode = modes[mIdx]; val pl065 = pv.player; if (pl065 != null) { pv.player = null; pv.player = pl065 }; pv.requestLayout(); pv.post { pv.requestLayout() }; showHud() }
 
     findViewById<Button>(R.id.btnTopBack).setOnClickListener { finish() }
     findViewById<Button>(R.id.btnHudGuide).setOnClickListener { finish() }

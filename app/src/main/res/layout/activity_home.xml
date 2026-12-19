@@ -30,7 +30,7 @@
       <ImageView android:layout_width="76dp" android:layout_height="76dp" android:src="@drawable/custom_logo" android:scaleType="fitCenter" android:layout_marginEnd="16dp"/>
       <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical">
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-          <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="OMIGA PRO PLAYER V2.1" android:textColor="@color/white" android:textSize="28sp" android:textStyle="bold" android:shadowColor="#CC000000" android:shadowDx="2" android:shadowDy="2" android:shadowRadius="8"/>
+          <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="OMIGA PRO PLAYER V2.2" android:textColor="@color/white" android:textSize="28sp" android:textStyle="bold" android:shadowColor="#CC000000" android:shadowDx="2" android:shadowDy="2" android:shadowRadius="8"/>
           <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=" 8K • V17 " android:textColor="#04060C" android:background="@drawable/bg_badge_8k" android:textSize="10.5sp" android:textStyle="bold" android:paddingHorizontal="7dp" android:paddingVertical="2dp" android:layout_marginStart="10dp"/>
         </LinearLayout>
         <TextView android:id="@+id/tvHeroMovieBanner" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Trending 4K Cinema • Ultra HDR" android:textColor="@color/gold_shine" android:textSize="12.5sp" android:layout_marginTop="3dp"/>

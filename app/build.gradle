@@ -1,7 +1,7 @@
 plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 android {
   namespace 'com.omiga.proplayer'; compileSdk 34
-  defaultConfig { applicationId "com.omiga.proplayer.trial"; minSdk 21; targetSdk 34; versionCode 75; versionName "V2.1" }
+  defaultConfig { applicationId "com.omiga.proplayer.trial"; minSdk 21; targetSdk 34; versionCode 76; versionName "V2.2" }
   buildTypes {
     debug { applicationIdSuffix ".test" }
     release { minifyEnabled false }

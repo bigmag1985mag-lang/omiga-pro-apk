@@ -930,20 +930,36 @@ object IptvRepository {
             .put("action", "device_state")
             .put("updated_at", System.currentTimeMillis())
             .put("playlists", playlists)
-          val record = JSONObject()
-            .put("id", "device_${System.currentTimeMillis()}")
-            .put("time", System.currentTimeMillis() / 1000L)
-            .put("event", "message")
-            .put("topic", topic)
-            .put("message", SecurityVault.encryptCloudRelayMsg(app, payload))
-          val requestBody = record.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-          val request = Request.Builder()
-            .url("https://kvdb.io/omiga_pro_v5_2kh1z/$topic")
-            .header("User-Agent", "OMIGA-Device-Sync")
-            .put(requestBody)
-            .build()
-          val response = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
-            .newCall(request).execute().use { it.isSuccessful }
+          val encMsg = SecurityVault.encryptCloudRelayMsg(app, payload)
+          var response = false
+          val attemptDelays = longArrayOf(0L, 700L, 1600L)
+          for (attemptIdx in attemptDelays.indices) {
+            if (attemptDelays[attemptIdx] > 0L) delay(attemptDelays[attemptIdx])
+            val record = JSONObject()
+              .put("id", "device_${System.currentTimeMillis()}")
+              .put("time", System.currentTimeMillis() / 1000L)
+              .put("event", "message")
+              .put("topic", topic)
+              .put("message", encMsg)
+            val requestBody = record.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+              .url("https://kvdb.io/omiga_pro_v5_2kh1z/$topic")
+              .header("User-Agent", "OMIGA-Device-Sync")
+              .put(requestBody)
+              .build()
+            response = try {
+              client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
+                .newCall(request).execute().use { it.isSuccessful }
+            } catch (_: Exception) { false }
+            if (response) break
+          }
+          try {
+            val ntfyBody = JSONObject().put("topic", topic).put("message", encMsg).toString()
+              .toRequestBody("application/json; charset=utf-8".toMediaType())
+            client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+              .newCall(Request.Builder().url("https://ntfy.envs.net/").header("User-Agent", "OMIGA-Device-Sync").post(ntfyBody).build())
+              .execute().use { }
+          } catch (_: Exception) { }
           if (response) {
             prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).putBoolean("sync_pending", false).apply()
           } else {
@@ -958,11 +974,10 @@ object IptvRepository {
 
   private fun schedulePortalSyncRetry(ctx: Context, prefs: android.content.SharedPreferences) {
     val attempt = prefs.getInt("retry_attempt", 0)
-    val delays = longArrayOf(5000L, 15000L, 60000L)
-    if (attempt >= delays.size) return
+    val delays = longArrayOf(5000L, 15000L, 60000L, 120000L)
     prefs.edit().putInt("retry_attempt", attempt + 1).apply()
     omigaScope.launch {
-      delay(delays[attempt])
+      delay(delays[minOf(attempt, delays.lastIndex)])
       syncRemoteActivationsToPortal(ctx)
     }
   }
@@ -1041,7 +1056,9 @@ object IptvRepository {
             val processedIds = (prefsRelay.getStringSet("ids", null) ?: emptySet<String>()).toMutableSet()
             if (!processedIds.contains(msgId)) {
               val dec = SecurityVault.decryptCloudRelayMsg(ctx, ev.optString("message"))
-              if (dec != null) {
+              if (dec != null && dec.optString("action") == "device_state") {
+                processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
+              } else if (dec != null) {
                 fun cloudValue(o: org.json.JSONObject, vararg keys: String): String {
                                                             for (key in keys) {
                                                                 val value = o.optString(key).trim()
