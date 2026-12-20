@@ -749,9 +749,10 @@ class FullPlayerActivity : AppCompatActivity() {
   private fun player09():ExoPlayer {
     val ch=PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)
     val kind09=intent.getStringExtra("omiga.content08").orEmpty()
-    if(ch!=null && !standaloneHaram06 && ch.surahNumber==0 && kind09!="LIVE" && kind09!="QURAN" && !ch.id.startsWith("q_")){
-      val lw=ch.streamUrl.lowercase()
-      if(kind09=="MOVIES" || kind09=="SERIES" || (ch.surahNumber > 0 || lw.endsWith(".mp4") || lw.endsWith(".mkv") || lw.endsWith(".avi") || lw.contains("/movie/") || lw.contains("/series/") || ch.epgNow.contains("VOD", true))){
+    val isHaram = standaloneHaram06 || (ch != null && (ch.id == "q_makkah" || ch.id == "q_madinah"))
+    if(isHaram || (ch!=null && ch.surahNumber==0 && kind09!="LIVE" && kind09!="QURAN" && !ch.id.startsWith("q_"))){
+      val lw=ch?.streamUrl.orEmpty().lowercase()
+      if(isHaram || kind09=="MOVIES" || kind09=="SERIES" || (ch != null && (ch.surahNumber > 0 || lw.endsWith(".mp4") || lw.endsWith(".mkv") || lw.endsWith(".avi") || lw.contains("/movie/") || lw.contains("/series/") || ch.epgNow.contains("VOD", true)))){
         PlayerSession.sharedPlayer?.let { it.pause();it.stop();it.clearMediaItems() }
         PlayerSession.playingUrl="";ownUrl09=""
         val fresh09=InternalHlsTsEngine.build4kPlayer(this,false)
