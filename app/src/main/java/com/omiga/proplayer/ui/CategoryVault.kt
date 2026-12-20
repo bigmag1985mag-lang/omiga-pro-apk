@@ -8,7 +8,7 @@ import kotlinx.coroutines.*
 // - يبدأ فقط بعد ظهور جميع القنوات في البث المباشر ولا يمس قائمة البث المباشر إطلاقاً (نسخ للعرض فقط)
 // - يعيد استخدام ذاكرة IptvRepository نفسها: لا تحميل مزدوج ولا أي تأثير على سرعة التفعيل
 // ================================================================================
-internal object CategoryVault {
+object CategoryVault {
   data class Rail(val title: String, val kind: String, val items: List<StreamChannel>)
   data class CategorySet(val key: String, val sports: List<Rail>, val platforms: List<Rail>, val kids: List<Rail>, val news: List<Rail>, val docs: List<Rail>, val religious: List<Rail>)
 

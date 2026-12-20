@@ -118,7 +118,7 @@ class CategoryBrowseActivity : AppCompatActivity() {
 }
 
 // صف باقة: اسم الباقة بخط ذهبي + عدد القنوات + شريط بطاقات أفقي تحته
-class CatRowsAdapter(private val iconRes: Int, private val onPick: (CategoryVault.Rail, StreamChannel) -> Unit) : RecyclerView.Adapter<CatRowsAdapter.RV>() {
+internal class CatRowsAdapter(private val iconRes: Int, private val onPick: (CategoryVault.Rail, StreamChannel) -> Unit) : RecyclerView.Adapter<CatRowsAdapter.RV>() {
   private var rails: List<CategoryVault.Rail> = emptyList()
   fun submit(n: List<CategoryVault.Rail>) { rails = n; notifyDataSetChanged() }
   inner class RV(v: View) : RecyclerView.ViewHolder(v) {
@@ -145,7 +145,7 @@ class CatRowsAdapter(private val iconRes: Int, private val onPick: (CategoryVaul
 }
 
 // بطاقة القناة: الشعار + الاسم الكامل • تكبير + توهج إضاءة خلفية عند التحديد
-class CatChannelAdapter(private val onPick: (CategoryVault.Rail, StreamChannel) -> Unit) : RecyclerView.Adapter<CatChannelAdapter.PV>() {
+internal class CatChannelAdapter(private val onPick: (CategoryVault.Rail, StreamChannel) -> Unit) : RecyclerView.Adapter<CatChannelAdapter.PV>() {
   private var rail: CategoryVault.Rail? = null
   fun submit(r: CategoryVault.Rail) { rail = r; notifyDataSetChanged() }
   inner class PV(v: View) : RecyclerView.ViewHolder(v) {
