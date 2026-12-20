@@ -943,7 +943,7 @@ object IptvRepository {
               .put("event", "message")
               .put("topic", topic)
               .put("message", encMsg)
-            val requestBody = record.toString().toRequestBody("text/plain; charset=utf-8".toMediaType())
+            val requestBody = record.toString().toRequestBody("text/plain".toMediaType())
             val request = Request.Builder()
               .url("https://textdb.dev/api/data/$topic")
               .header("User-Agent", "OMIGA-Device-Sync")
