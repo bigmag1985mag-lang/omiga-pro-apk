@@ -103,11 +103,10 @@ class MainTiviActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState); SoundHelper.init(this); ImmersiveHelper.applyLandscapeFullscreen(this); setContentView(R.layout.activity_main_tivi)
     PhoneFit17.tivi(this)
     miniView = findViewById(R.id.miniPlayerView); liveThreePane = findViewById(R.id.liveThreePane)
-    val rad = 16f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
+    val rad = 18f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
     miniView.outlineProvider = rp; miniView.clipToOutline = true
     val miniBox = findViewById<View>(R.id.miniPlayerContainer)
-    val rpBox = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad + 2f * resources.displayMetrics.density) } }
-    miniBox.outlineProvider = rpBox; miniBox.clipToOutline = true
+    miniBox.outlineProvider = rp; miniBox.clipToOutline = true
     findViewById<ImageView>(R.id.ivMiniQuranArt)?.apply { outlineProvider = rp; clipToOutline = true }
     tvHeader = findViewById(R.id.tvPlaylistHeader); tvTitle = findViewById(R.id.tvPreviewTitle); tvTime = findViewById(R.id.tvPreviewTime); tvDesc = findViewById(R.id.tvPreviewDesc); tvClock = findViewById(R.id.tvClockTop); tvExpiry = findViewById(R.id.tvSubscriptionExpiry)
     val rvG = findViewById<RecyclerView>(R.id.rvGroups); rvChannels = findViewById(R.id.rvChannelsEpg); rvPosters = findViewById(R.id.rvPosterGrid)

@@ -276,7 +276,7 @@ object SecurityVault {
   fun getDeviceId(ctx: Context) = "${getVirtualMac(ctx)} | Key: ${getDeviceKey(ctx)}"
   fun sha256Bytes(s: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
   fun sha256(s: String): String = sha256Bytes(s).joinToString("") { "%02x".format(it) }
-  fun getGlobalCloudTopic(ctx: Context) = "omiga_v4_" + sha256("OMIGA_TOPIC:${getVirtualMac(ctx).replace(":", "").lowercase()}:${getDeviceKey(ctx)}").substring(0, 24)
+  fun getGlobalCloudTopic(ctx: Context) = "omiga_v6_" + sha256("OMIGA_TOPIC:${getVirtualMac(ctx).replace(":", "").lowercase()}:${getDeviceKey(ctx)}").substring(0, 24)
 
   fun encryptCloudRelayMsg(ctx: Context, payload: JSONObject): String {
     val kb = sha256Bytes("OMIGA_ENC:${getVirtualMac(ctx).replace(":", "").lowercase()}:${getDeviceKey(ctx)}")

@@ -318,7 +318,7 @@ class HomeActivity : AppCompatActivity() {
     fun finish(name: String, url: String, user: String, pass: String, mac: String) {
       pls[idx] = p.copy(name = name.ifEmpty { p.name }, serverUrl = url.ifEmpty { p.serverUrl }, username = user, password = pass, macAddress = mac)
       SecurityVault.savePlaylists(this, pls)
-      IptvRepository.syncRemoteActivationsToPortal(applicationContext, forceLocalState = true)
+      if (p.id.startsWith("pl_")) IptvRepository.syncRemoteActivationsToPortal(applicationContext, forceLocalState = true)
       IptvRepository.clearAllCache(); updateLabel(); refreshHistoryRow()
       Toast.makeText(this, "✅ تم حفظ التعديل", Toast.LENGTH_SHORT).show()
     }
@@ -349,7 +349,7 @@ class HomeActivity : AppCompatActivity() {
             val next08 = if (items08.isEmpty()) 0 else
               (if (index08 < prev08) prev08 - 1 else prev08).coerceIn(0, items08.lastIndex)
             SecurityVault.savePlaylists(this, items08)
-            IptvRepository.syncRemoteActivationsToPortal(applicationContext, forceLocalState = true)
+            if (chosen.id.startsWith("pl_")) IptvRepository.syncRemoteActivationsToPortal(applicationContext, forceLocalState = true)
             SecurityVault.setActiveIndex(this, next08)
             IptvRepository.clearAllCache()
             updateLabel()
@@ -670,10 +670,13 @@ class ActivationActivity : AppCompatActivity() {
 
     findViewById<Button>(R.id.btnCheckActivation).setOnClickListener {
       lifecycleScope.launch {
-        if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
+        val changed = IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)
+        if (changed && SecurityVault.getPlaylists(this@ActivationActivity).isNotEmpty()) {
           Toast.makeText(this@ActivationActivity, "✅ تم استلام التفعيل السحابي بنجاح!", Toast.LENGTH_LONG).show()
           val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this@ActivationActivity)
           startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
+        } else if (changed) {
+          Toast.makeText(this@ActivationActivity, "تم تحديث القائمة السحابية", Toast.LENGTH_SHORT).show()
         } else Toast.makeText(this@ActivationActivity, "بانتظار إرسال الباقة من الموقع...", Toast.LENGTH_SHORT).show()
       }
     }
@@ -699,7 +702,7 @@ class ActivationActivity : AppCompatActivity() {
     pollJob?.cancel()
     pollJob = lifecycleScope.launch {
       while (isActive) {
-        if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity)) {
+        if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity) && SecurityVault.getPlaylists(this@ActivationActivity).isNotEmpty()) {
           Toast.makeText(this@ActivationActivity, "✅ تم تفعيل الجهاز عن بعد بنجاح!", Toast.LENGTH_LONG).show()
           val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this@ActivationActivity)
           startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
