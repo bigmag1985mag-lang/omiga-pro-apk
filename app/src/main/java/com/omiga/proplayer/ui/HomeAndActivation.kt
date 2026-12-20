@@ -211,6 +211,10 @@ class HomeActivity : AppCompatActivity() {
   private fun openHub(brand: String) {
     startActivity(Intent(this, PlatformHubActivity::class.java).putExtra("hub_brand", brand))
   }
+  private fun openCategory(cat: String) {
+    if (SecurityVault.getPlaylists(this).isEmpty()) { startActivity(Intent(this, ActivationActivity::class.java)); return }
+    startActivity(Intent(this, CategoryBrowseActivity::class.java).putExtra("omiga.cat", cat))
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState); SoundHelper.init(this)
@@ -231,8 +235,8 @@ class HomeActivity : AppCompatActivity() {
     ivBg1.setImageResource(R.drawable.hero_4k_1)
 
     // لوغو القرآن الكريم الذهبي في أعلى اليسار
-    Glide.with(this).load(R.drawable.quran_custom_logo).circleCrop().into(findViewById(R.id.ivQuranTopLeft))
-    bindGtvFocusPop(findViewById(R.id.cardQuran8k)) { startActivity(Intent(this, QuranActivity::class.java)) }
+    Glide.with(this).load(R.drawable.quran_custom_logo).circleCrop().into(findViewById(R.id.ivGtvQuran))
+    bindGtvFocusPop(findViewById(R.id.hubQuran)) { startActivity(Intent(this, QuranActivity::class.java)) }
 
     // قائمة Google TV العلوية
     findViewById<Button>(R.id.pillForYou).apply { isSelected = true; setOnClickListener { refreshHistoryRow() } }
@@ -256,6 +260,12 @@ class HomeActivity : AppCompatActivity() {
     loadCircleLogo(R.id.ivGtvHbo, R.drawable.logo_hbo_raw, R.drawable.ic_official_hbomax)
     loadCircleLogo(R.id.ivGtvShahid, R.drawable.logo_shahid_raw, R.drawable.ic_official_shahid)
     loadCircleLogo(R.id.ivGtvCrunchy, R.drawable.logo_crunchy_raw, R.drawable.ic_hub_crunchy)
+        findViewById<ImageView>(R.id.ivGtvSports).setImageResource(R.drawable.ic_sphere_sports)
+        findViewById<ImageView>(R.id.ivGtvPlatforms).setImageResource(R.drawable.ic_sphere_movies)
+        findViewById<ImageView>(R.id.ivGtvKids).setImageResource(R.drawable.ic_sphere_kids)
+        findViewById<ImageView>(R.id.ivGtvNews).setImageResource(R.drawable.ic_sphere_news)
+        findViewById<ImageView>(R.id.ivGtvDocs).setImageResource(R.drawable.ic_sphere_docs)
+        findViewById<ImageView>(R.id.ivGtvReligious).setImageResource(R.drawable.ic_sphere_religious)
 
     bindGtvFocusPop(findViewById(R.id.hubNetflix)) { openHub("NETFLIX") }
     bindGtvFocusPop(findViewById(R.id.hubPrime)) { openHub("PRIME") }
@@ -263,6 +273,12 @@ class HomeActivity : AppCompatActivity() {
     bindGtvFocusPop(findViewById(R.id.hubHbo)) { openHub("HBO") }
     bindGtvFocusPop(findViewById(R.id.hubShahid)) { openHub("SHAHID") }
     bindGtvFocusPop(findViewById(R.id.hubCrunchy)) { openHub("CRUNCHY") }
+        bindGtvFocusPop(findViewById(R.id.hubSports)) { openCategory("SPORTS") }
+        bindGtvFocusPop(findViewById(R.id.hubPlatforms)) { openCategory("PLATFORMS") }
+        bindGtvFocusPop(findViewById(R.id.hubKids)) { openCategory("KIDS") }
+        bindGtvFocusPop(findViewById(R.id.hubNews)) { openCategory("NEWS") }
+        bindGtvFocusPop(findViewById(R.id.hubDocs)) { openCategory("DOCS") }
+        bindGtvFocusPop(findViewById(R.id.hubReligious)) { openCategory("RELIGIOUS") }
 
     findViewById<View>(R.id.cardActHub).setOnClickListener { startActivity(Intent(this, ActivationActivity::class.java)) }
     findViewById<View>(R.id.btnHomeSettings)?.setOnClickListener { Public16.settings(this) { UniversalSettingsCenter.open(this) { updateLabel(); refreshHistoryRow() } } }; findViewById<View>(R.id.cardOwnerInfo).setOnClickListener {
@@ -856,17 +872,17 @@ private fun fitOmigaPhone16(activity:android.app.Activity){
   val settings=activity.findViewById<android.view.View>(R.id.btnHomeSettings) ?: return
   val row=settings.parent as? android.widget.LinearLayout ?: return
   val parent=row.parent as? android.widget.LinearLayout ?: return
-  if(parent.orientation!=1 || row.orientation!=0 || row.childCount!=13)return
-  val expected=intArrayOf(R.id.cardQuran8k,R.id.pillForYou,R.id.cardMainEnter,R.id.cardMovies8k,R.id.cardSeries8k,R.id.btnPlaylistSwitch,R.id.cardFav8k,0,R.id.cardActHub,R.id.cardReloadAll,R.id.cardOwnerInfo,R.id.btnHomeSettings,R.id.tvHomeClock)
-  val views=(0..12).map{row.getChildAt(it)}
+  if(parent.orientation!=1 || row.orientation!=0 || row.childCount!=12)return
+  val expected=intArrayOf(R.id.pillForYou,R.id.cardMainEnter,R.id.cardMovies8k,R.id.cardSeries8k,R.id.btnPlaylistSwitch,R.id.cardFav8k,0,R.id.cardActHub,R.id.cardReloadAll,R.id.cardOwnerInfo,R.id.btnHomeSettings,R.id.tvHomeClock)
+  val views=(0..11).map{row.getChildAt(it)}
   if(views.indices.any{expected[it]!=0 && views[it].id!=expected[it]})return
-  val labels=(1..6).map{views[it] as android.widget.TextView}
+  val labels=(0..5).map{views[it] as android.widget.TextView}
   val density=activity.resources.displayMetrics.density
   fun px(dp:Int)=(dp*density+0.5f).toInt()
   val textSizes=labels.map{it.textSize}
   val tail=android.widget.LinearLayout(activity).apply{orientation=0;gravity=android.view.Gravity.CENTER_VERTICAL;visibility=8}
   parent.addView(tail,parent.indexOfChild(row)+1,android.widget.LinearLayout.LayoutParams(-1,px(44)))
-  val clock=views[12] as android.widget.TextView
+  val clock=views[11] as android.widget.TextView
   clock.setSingleLine(true);clock.ellipsize=android.text.TextUtils.TruncateAt.END
   clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,minOf(clock.textSize,13f*density))
   clock.gravity=android.view.Gravity.CENTER
@@ -878,8 +894,8 @@ private fun fitOmigaPhone16(activity:android.app.Activity){
   val sizes=labels.mapIndexed{i,t->
     t.minimumWidth=0;t.minWidth=0;t.setSingleLine(true);t.ellipsize=android.text.TextUtils.TruncateAt.END
     t.setPadding(0,0,0,0);t.gravity=android.view.Gravity.CENTER
-    val s=t.transformationMethod?.getTransformation(t.text,t)?:t.text
-    val natural=android.text.Layout.getDesiredWidth(s,t.paint)
+    val s2=t.transformationMethod?.getTransformation(t.text,t)?:t.text
+    val natural=android.text.Layout.getDesiredWidth(s2,t.paint)
     maxOf(px(48),kotlin.math.ceil(natural.toDouble()).toInt()+px(if(i>=4)10 else 8))
   }
   var lastWidth=-1
@@ -887,27 +903,26 @@ private fun fitOmigaPhone16(activity:android.app.Activity){
     val free=width-row.paddingLeft-row.paddingRight
     if(free<=0 || free==lastWidth)return
     lastWidth=free
-    val gap=px(2);val q=px(44);val icon=px(40)
-    val usable=free-q-px(4)-gap*6-px(3)
+    val gap=px(2);val icon=px(40)
+    val usable=free-px(4)-gap*6-px(3)
     val one=usable-4*(icon+gap)-timeWidth
     val sum=sizes.sum()
     val split=one<sum*0.92f || one<6*px(48)
     if(split && settings.parent===row){
-      for(i in 7..12){row.removeView(views[i]);tail.addView(views[i])}
+      for(i in 6..11){row.removeView(views[i]);tail.addView(views[i])}
     }else if(!split && settings.parent===tail){
-      for(i in 7..12){tail.removeView(views[i]);row.addView(views[i])}
+      for(i in 6..11){tail.removeView(views[i]);row.addView(views[i])}
     }
     tail.visibility=if(split)0 else 8
-    size(views[0],q,q,px(4))
     val room=if(split)usable else one
     val ratio=(room.toFloat()/sum).coerceIn(0.01f,1f)
     labels.forEachIndexed{i,t->
       t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,textSizes[i]*ratio.coerceAtLeast(0.86f))
       size(t,(sizes[i]*ratio).toInt(),px(42),gap,1f)
     }
-    size(views[7],0,1,0,if(split)1f else 0f)
+    size(views[6],0,1,0,if(split)1f else 0f)
     val compact=if(split)minOf(icon,((free-timeWidth-gap*4)/4).coerceAtLeast(1)) else icon
-    for(i in 8..11){
+    for(i in 7..10){
       val v=views[i];v.minimumWidth=0;v.setPadding(0,0,0,0)
       if(v is android.widget.TextView){v.minWidth=0;v.gravity=17;v.setSingleLine(true)}
       size(v,compact,px(40),gap)

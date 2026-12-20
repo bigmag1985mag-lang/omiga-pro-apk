@@ -15,6 +15,7 @@
     <activity android:name=".ui.ActivationActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.MainTiviActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.PlatformHubActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
+        <activity android:name=".ui.CategoryBrowseActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.MediaDetailActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.FullPlayerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.MultiScreenActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>

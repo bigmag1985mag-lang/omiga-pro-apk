@@ -386,6 +386,9 @@ class MainTiviActivity : AppCompatActivity() {
         if(generationNow09!=generation09 || isDestroyed || isFinishing)return@launch
         apply14(fetched,grps,generationNow09,early09==null,true)
         if(generationNow09!=generation09 || isDestroyed || isFinishing)return@launch
+        if (modeNow09 == ContentMode.LIVE && pl != null && fetched.isNotEmpty()) {
+          CategoryVault.ensureAsync(pl, fetched)
+        }
       }else{
         allList = fetched;PlayerSession.allFetchedChannels=fetched
         grpAdapter.submit(grps);curList=initialSlice;refreshLists()
