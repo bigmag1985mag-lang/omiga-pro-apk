@@ -1,166 +1,84 @@
 package com.omiga.proplayer.ui
 
 import android.graphics.drawable.ColorDrawable
-import android.media.MediaPlayer
-import android.util.Log
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.net.Uri
 import android.view.View
 import android.widget.FrameLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.omiga.proplayer.R
 
-// OMIGA PRO V2.7
-// Silent local video background for ActivationActivity only.
-
+// OMIGA PRO V2.7 - Media3 ExoPlayer Seamless FullScreen Background
 internal fun installActivationVideo27(
     activity: ActivationActivity,
     panel: View
 ) {
-    val host = activity.findViewById<View>(
-        android.R.id.content
-    ) as? FrameLayout ?: return
+    val host = activity.findViewById<View>(android.R.id.content) as? FrameLayout ?: return
 
     host.post {
-        if (activity.isFinishing ||
-            activity.isDestroyed ||
-            !panel.isAttachedToWindow
-        ) return@post
+        if (activity.isFinishing || activity.isDestroyed || !panel.isAttachedToWindow) return@post
 
-        val originalBackground = panel.background
         val shade = ColorDrawable(0x48000000)
 
-        val video = SurfaceView(activity).apply {
+        // حاوية عرض الفيديو ملء الشاشة بالكامل
+        val playerView = PlayerView(activity).apply {
+            useController = false
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             isFocusable = false
             isFocusableInTouchMode = false
             isClickable = false
-            importantForAccessibility =
-                View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            alpha = 0f // يبدأ مخفياً حتى جاهزية أول إطار لمنع أي وميض
         }
 
-        var player: MediaPlayer? = null
-        var resumed = false
-        var surfaceReady = false
+        var exoPlayer: ExoPlayer? = null
 
-        fun releaseVideo() {
-            val old = player
-            player = null
-
-            if (panel.background === shade) {
-                panel.background = originalBackground
-            }
-
+        fun releasePlayer() {
             try {
-                old?.release()
-            } catch (e: Exception) {
-                Log.w("ActivationVideo27", "Release failed", e)
-            }
+                exoPlayer?.stop()
+                exoPlayer?.release()
+            } catch (_: Exception) {}
+            exoPlayer = null
         }
 
-        fun startVideo() {
-            if (!resumed ||
-                !surfaceReady ||
-                player != null ||
-                activity.isFinishing ||
-                activity.isDestroyed
-            ) return
+        fun initAndStart() {
+            if (activity.isFinishing || activity.isDestroyed || exoPlayer != null) return
 
             try {
-                val mp = MediaPlayer()
-                player = mp
+                val player = ExoPlayer.Builder(activity).build().apply {
+                    volume = 0f // بدون صوت نهائياً
+                    repeatMode = Player.REPEAT_MODE_ALL // تكرار لا نهائي حقيقي
+                    playWhenReady = true
 
-                mp.setDisplay(video.holder)
+                    val rawUri = Uri.parse("android.resource://${activity.packageName}/${R.raw.activation_loop_v27}")
+                    setMediaItem(MediaItem.fromUri(rawUri))
+                    prepare()
 
-                val fd = activity.resources.openRawResourceFd(
-                    R.raw.activation_loop_v27
-                ) ?: error("Background resource unavailable")
-
-                fd.use {
-                    mp.setDataSource(
-                        it.fileDescriptor,
-                        it.startOffset,
-                        it.length
-                    )
-                }
-
-                mp.setOnErrorListener { current, what, extra ->
-                    Log.w(
-                        "ActivationVideo27",
-                        "Playback error: $what / $extra"
-                    )
-
-                    if (current === player) {
-                        releaseVideo()
-                    }
-                    true
-                }
-
-                // Keep the original background until the first frame.
-                mp.setOnInfoListener { current, what, _ ->
-                    if (current === player &&
-                        resumed &&
-                        what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START
-                    ) {
-                        panel.background = shade
-                    }
-                    false
-                }
-
-                mp.setOnPreparedListener { current ->
-                    if (current === player &&
-                        resumed &&
-                        surfaceReady
-                    ) {
-                        try {
-                            current.setVolume(0f, 0f)
-                            current.isLooping = true
-
-                            current.setVideoScalingMode(
-                                MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-                            )
-
-                            current.start()
-                        } catch (e: Exception) {
-                            Log.w("ActivationVideo27", "Start failed", e)
-                            releaseVideo()
+                    addListener(object : Player.Listener {
+                        override fun onRenderedFirstFrame() {
+                            // عند بدء رسم أول إطار يظهر الفيديو وتطبق طبقة التعتيم
+                            playerView.animate().alpha(1f).setDuration(250).start()
+                            panel.background = shade
                         }
-                    }
+                    })
                 }
 
-                mp.prepareAsync()
+                exoPlayer = player
+                playerView.player = player
 
-            } catch (e: Exception) {
-                Log.w("ActivationVideo27", "Prepare failed", e)
-                releaseVideo()
+            } catch (_: Exception) {
+                releasePlayer()
             }
         }
 
-        video.holder.addCallback(object : SurfaceHolder.Callback {
-
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                surfaceReady = true
-                startVideo()
-            }
-
-            override fun surfaceChanged(
-                holder: SurfaceHolder,
-                format: Int,
-                width: Int,
-                height: Int
-            ) {
-                startVideo()
-            }
-
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
-                surfaceReady = false
-                releaseVideo()
-            }
-        })
-
-        // Insert behind the existing activation interface.
+        // إضافة عرض الفيديو في أدنى طبقة خلف لوحة التفعيل
         host.addView(
-            video,
+            playerView,
             0,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -168,24 +86,28 @@ internal fun installActivationVideo27(
             )
         )
 
+        // إدارة دورة الحياة: إيقاف وتشغيل وتحرير الذاكرة
         activity.lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> {
-                        resumed = true
-                        startVideo()
+                        if (exoPlayer == null) {
+                            initAndStart()
+                        } else {
+                            exoPlayer?.play()
+                        }
                     }
-
-                    Lifecycle.Event.ON_PAUSE,
-                    Lifecycle.Event.ON_STOP,
+                    Lifecycle.Event.ON_PAUSE -> {
+                        exoPlayer?.pause()
+                    }
                     Lifecycle.Event.ON_DESTROY -> {
-                        resumed = false
-                        releaseVideo()
+                        releasePlayer()
                     }
-
                     else -> Unit
                 }
             }
         )
+
+        initAndStart()
     }
 }
