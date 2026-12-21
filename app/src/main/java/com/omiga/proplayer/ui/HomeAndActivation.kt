@@ -618,7 +618,9 @@ class ActivationActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState); SoundHelper.init(this)
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_activation)
+    val activationPanel27 = findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)
     PhoneFit17.activation(this)
+    activationPanel27?.let { installActivationVideo27(this, it) }
 
     val formBox = findViewById<View>(R.id.formActBox); val qrBox = findViewById<View>(R.id.qrActBox)
     val tvHead = findViewById<TextView>(R.id.tvActHeader)
