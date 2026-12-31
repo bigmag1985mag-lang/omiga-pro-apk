@@ -85,7 +85,11 @@ class SplashIntroActivity : AppCompatActivity() {
     watchdog.postDelayed({ proceedToHome() }, 1650L)
   }
 
+  private var homeProceeded = false
   private fun proceedToHome() {
+    if (homeProceeded) return
+    homeProceeded = true
+    try {
     if (navigated || isFinishing) return
     navigated = true
     watchdog.removeCallbacksAndMessages(null)
@@ -93,8 +97,10 @@ class SplashIntroActivity : AppCompatActivity() {
     startActivity(Intent(this, HomeActivity::class.java))
     overridePendingTransition(R.anim.cinematic_enter, R.anim.cinematic_exit)
     finish()
+      } catch (_: Throwable) {
+      try { finish() } catch (_: Throwable) {}
+    }
   }
-
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (event.action == KeyEvent.ACTION_DOWN) {
       when (event.keyCode) {
