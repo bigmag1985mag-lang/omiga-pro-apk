@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_app_royal" android:keepScreenOn="true">
+    <LinearLayout android:id="@+id/catContentBox" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="#4D050A16" android:paddingHorizontal="12dp" android:layout_marginBottom="8dp">
+            <ImageView android:id="@+id/ivCatHeaderIcon" android:layout_width="34dp" android:layout_height="34dp"/>
+            <TextView android:id="@+id/tvCatHeaderTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/white" android:textSize="18sp" android:textStyle="bold" android:layout_marginStart="10dp" android:layout_marginEnd="14dp"/>
+            <EditText android:id="@+id/etCatSearch" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:background="@drawable/bg_gold_card" android:hint="🔍 ابحث عن قناة..." android:textColor="@color/white" android:textColorHint="@color/silver" android:textSize="12sp" android:paddingHorizontal="12dp" android:layout_marginEnd="10dp" android:singleLine="true"/>
+            <Button android:id="@+id/btnCatBack" android:layout_width="80dp" android:layout_height="34dp" android:padding="0dp" android:background="@drawable/bg_gold_focus" android:text="🔙 رجوع" android:textAllCaps="false" android:textColor="@color/white" android:stateListAnimator="@animator/scale_on_focus"/>
+        </LinearLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvCatRows" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="4dp" android:clipChildren="false" android:clipToPadding="false"/>
+            <LinearLayout android:id="@+id/boxCatLoading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:orientation="vertical" android:gravity="center" android:background="@drawable/bg_popup_glass" android:padding="20dp" android:visibility="gone">
+                <ProgressBar android:layout_width="42dp" android:layout_height="42dp" android:indeterminateTint="@color/gold_main"/>
+                <TextView android:id="@+id/tvCatStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="جاري تحضير القنوات..." android:textColor="@color/gold_shine" android:textSize="13sp" android:layout_marginTop="10dp" android:gravity="center"/>
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>
