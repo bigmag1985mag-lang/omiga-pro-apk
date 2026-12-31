@@ -87,18 +87,18 @@ class SplashIntroActivity : AppCompatActivity() {
 
   private var homeProceeded = false
   private fun proceedToHome() {
-    if (homeProceeded) return
+    if (homeProceeded || navigated || isFinishing) return
     homeProceeded = true
-    try {
-    if (navigated || isFinishing) return
     navigated = true
     watchdog.removeCallbacksAndMessages(null)
     try { splashPlayer?.stop() } catch (_: Throwable) {}
-    startActivity(Intent(this, HomeActivity::class.java))
-    overridePendingTransition(R.anim.cinematic_enter, R.anim.cinematic_exit)
-    finish()
-      } catch (_: Throwable) {
-      try { finish() } catch (_: Throwable) {}
+    try {
+      startActivity(Intent(this, HomeActivity::class.java))
+      try { overridePendingTransition(R.anim.cinematic_enter, R.anim.cinematic_exit) } catch (_: Throwable) {}
+      finish()
+    } catch (_: Throwable) {
+      homeProceeded = false
+      navigated = false
     }
   }
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -219,9 +219,15 @@ class HomeActivity : AppCompatActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState); SoundHelper.init(this)
-    ImmersiveHelper.applyLandscapeFullscreen(this)
-    setContentView(R.layout.activity_home)
+    super.onCreate(savedInstanceState)
+    try { SoundHelper.init(this) } catch (_: Throwable) {}
+    try { ImmersiveHelper.applyLandscapeFullscreen(this) } catch (_: Throwable) {}
+    try {
+      setContentView(R.layout.activity_home)
+    } catch (_: Throwable) {
+      try { Toast.makeText(this, "تعذر تحميل واجهة الرئيسية", Toast.LENGTH_SHORT).show() } catch (_: Throwable) {}
+      return
+    }
 
         findViewById<android.view.View?>(
             resources.getIdentifier("btn_omiga_yodatv", "id", packageName)
