@@ -766,9 +766,8 @@ object IptvRepository {
 
   private fun fetchPortalActivationSnapshot(app: Context, topic: String): JSONObject? {
     val request = Request.Builder()
-      .url("https://textdb.dev/api/data/$topic")
+      .url("https://kvdb.io/omiga_pro_v5_2kh1z/$topic")
       .header("User-Agent", "OMIGA-Device-Sync")
-      .header("Cache-Control", "no-cache")
       .get()
       .build()
     return client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
@@ -833,33 +832,8 @@ object IptvRepository {
     return imported.distinctBy { listOf(it.type, it.serverUrl, it.username, it.password, it.macAddress) }
   }
 
-  private fun remoteIdentityKey(p: PlaylistConfig): String =
-    listOf(p.type.lowercase(), p.serverUrl, p.username, p.password, p.macAddress).joinToString("|")
-
-  private fun remoteSyncCanonical(items: List<PlaylistConfig>): String {
-    val playlists = JSONArray()
-    items.forEach { playlist ->
-      val type = when (playlist.type.lowercase()) {
-        "xtream", "xc" -> "xc"
-        "stalker", "stalker_portal" -> "stalker"
-        else -> "m3u"
-      }
-      playlists.put(JSONObject().apply {
-        put("type", type)
-        put("name", playlist.name)
-        put("url", playlist.serverUrl)
-        put("user", playlist.username)
-        put("pass", playlist.password)
-        put("mac", playlist.macAddress)
-        if (playlist.pinHash.isNotBlank()) put("pin", playlist.pinHash.lowercase())
-      })
-    }
-    return JSONObject().put("playlists", playlists).toString()
-  }
-
   fun syncRemoteActivationsToPortal(ctx: Context, forceLocalState: Boolean = false) {
     val app = ctx.applicationContext
-    app.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE).edit().putBoolean("sync_pending", true).apply()
     omigaScope.launch {
       portalSyncMutex.withLock {
         val prefs = app.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE)
@@ -874,11 +848,7 @@ object IptvRepository {
           // remote list. Load the per-device snapshot before publishing anything, so an
           // empty first-run state can never erase the phone's saved list.
           if (!initialized && remote.isEmpty() && !forceLocalState) {
-            val snapshot = fetchPortalActivationSnapshot(app, topic)
-            if (snapshot == null) {
-              prefs.edit().putBoolean("sync_pending", false).apply()
-              return@withLock
-            }
+            val snapshot = fetchPortalActivationSnapshot(app, topic) ?: return@withLock
             val items = snapshot.optJSONArray("playlists") ?: throw IOException("Portal snapshot has no playlist list")
             val imported = importPortalPlaylists(allPlaylists, items)
               ?: throw IOException("Portal snapshot contains invalid playlists")
@@ -894,10 +864,7 @@ object IptvRepository {
           // activation instead of publishing [] and overwriting an uninitialized device.
           // Explicit TV edits/deletions are authoritative, including deleting the last item.
           if (forceLocalState) prefs.edit().putBoolean("initialized", true).apply()
-          if (!prefs.getBoolean("initialized", false) && remote.isEmpty()) {
-            prefs.edit().putBoolean("sync_pending", false).apply()
-            return@withLock
-          }
+          if (!prefs.getBoolean("initialized", false) && remote.isEmpty()) return@withLock
           if (remote.isNotEmpty()) prefs.edit().putBoolean("initialized", true).apply()
 
           val playlists = JSONArray()
@@ -914,54 +881,35 @@ object IptvRepository {
               put("user", playlist.username)
               put("pass", playlist.password)
               put("mac", playlist.macAddress)
-              if (playlist.pinHash.isNotBlank()) put("pin", playlist.pinHash.lowercase())
             })
           }
-          val canonical = remoteSyncCanonical(remote)
+          val canonical = JSONObject().put("playlists", playlists).toString()
           val fingerprint = SecurityVault.sha256(canonical)
           if (restoredFromPortal) {
-            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).putBoolean("sync_pending", false).apply()
+            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).apply()
             return@withLock
           }
-          if (fingerprint == prefs.getString("fingerprint", "")) {
-            prefs.edit().putBoolean("sync_pending", false).apply()
-            return@withLock
-          }
-          val updatedAt = maxOf(System.currentTimeMillis(), prefs.getLong("last_applied_updated_at", 0L) + 1L)
+          if (fingerprint == prefs.getString("fingerprint", "")) return@withLock
           val payload = JSONObject()
             .put("action", "device_state")
-            .put("updated_at", updatedAt)
+            .put("updated_at", System.currentTimeMillis())
             .put("playlists", playlists)
-          val encMsg = SecurityVault.encryptCloudRelayMsg(app, payload)
-          var response = false
-          val attemptDelays = longArrayOf(0L, 700L, 1600L)
-          for (attemptIdx in attemptDelays.indices) {
-            if (attemptDelays[attemptIdx] > 0L) delay(attemptDelays[attemptIdx])
-            val record = JSONObject()
-              .put("id", "device_${updatedAt}")
-              .put("time", updatedAt / 1000L)
-              .put("event", "message")
-              .put("topic", topic)
-              .put("message", encMsg)
-            val requestBody = record.toString().toByteArray(Charsets.UTF_8).toRequestBody("text/plain".toMediaType())
-            val request = Request.Builder()
-              .url("https://textdb.dev/api/data/$topic")
-              .header("User-Agent", "OMIGA-Device-Sync")
-              .post(requestBody)
-              .build()
-            response = try {
-              client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
-                .newCall(request).execute().use { it.isSuccessful }
-            } catch (_: Exception) { false }
-            if (response) break
-          }
+          val record = JSONObject()
+            .put("id", "device_${System.currentTimeMillis()}")
+            .put("time", System.currentTimeMillis() / 1000L)
+            .put("event", "message")
+            .put("topic", topic)
+            .put("message", SecurityVault.encryptCloudRelayMsg(app, payload))
+          val requestBody = record.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+          val request = Request.Builder()
+            .url("https://kvdb.io/omiga_pro_v5_2kh1z/$topic")
+            .header("User-Agent", "OMIGA-Device-Sync")
+            .put(requestBody)
+            .build()
+          val response = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
+            .newCall(request).execute().use { it.isSuccessful }
           if (response) {
-            prefs.edit()
-              .putString("fingerprint", fingerprint)
-              .putLong("last_applied_updated_at", maxOf(prefs.getLong("last_applied_updated_at", 0L), updatedAt))
-              .putInt("retry_attempt", 0)
-              .putBoolean("sync_pending", false)
-              .apply()
+            prefs.edit().putString("fingerprint", fingerprint).putInt("retry_attempt", 0).apply()
           } else {
             schedulePortalSyncRetry(app, prefs)
           }
@@ -974,10 +922,11 @@ object IptvRepository {
 
   private fun schedulePortalSyncRetry(ctx: Context, prefs: android.content.SharedPreferences) {
     val attempt = prefs.getInt("retry_attempt", 0)
-    val delays = longArrayOf(5000L, 15000L, 60000L, 120000L)
+    val delays = longArrayOf(5000L, 15000L, 60000L)
+    if (attempt >= delays.size) return
     prefs.edit().putInt("retry_attempt", attempt + 1).apply()
     omigaScope.launch {
-      delay(delays[minOf(attempt, delays.lastIndex)])
+      delay(delays[attempt])
       syncRemoteActivationsToPortal(ctx)
     }
   }
@@ -985,52 +934,94 @@ object IptvRepository {
   suspend fun checkGlobalCloudActivation(ctx: Context): Boolean = withContext(Dispatchers.IO) {
     try {
       val topic = SecurityVault.getGlobalCloudTopic(ctx)
-      val snapshot = fetchPortalActivationSnapshot(ctx, topic) ?: return@withContext false
-      val items = snapshot.optJSONArray("playlists") ?: return@withContext false
-      val existingNow = SecurityVault.getPlaylists(ctx)
-      val localRemoteNow = existingNow.filter { it.id.startsWith("pl_") }
-      val importedNow = importPortalPlaylists(existingNow, items) ?: return@withContext false
-      val importedCanon = remoteSyncCanonical(importedNow)
-      val localCanon = remoteSyncCanonical(localRemoteNow)
-      val syncPrefs = ctx.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE)
-      val storedFp = syncPrefs.getString("fingerprint", "") ?: ""
-      val hasUnpublishedLocal = (storedFp.isNotEmpty() && storedFp != SecurityVault.sha256(localCanon)) || syncPrefs.getBoolean("sync_pending", false)
-      val snapUpdated = snapshot.optLong("updated_at", 0L)
-      val lastApplied = syncPrefs.getLong("last_applied_updated_at", 0L)
-      if (importedCanon != localCanon && !hasUnpublishedLocal && snapUpdated >= lastApplied) {
-        val prevActive = if (existingNow.isEmpty()) null else existingNow[
-          SecurityVault.getActiveIndex(ctx).coerceIn(0, existingNow.lastIndex)
-        ]
-        val manualNow = existingNow.filterNot { it.id.startsWith("pl_") }
-        val mergedNow = manualNow + importedNow
-        SecurityVault.savePlaylists(ctx, mergedNow)
-        val prevKey = prevActive?.let { remoteIdentityKey(it) } ?: ""
-        val newActive = mergedNow.indexOfFirst { remoteIdentityKey(it) == prevKey }
-        val existingRemoteKeys = localRemoteNow.map { remoteIdentityKey(it) }.toSet()
-        val addedNow = importedNow.firstOrNull { remoteIdentityKey(it) !in existingRemoteKeys }
-        val addedIndex = if (addedNow == null) -1 else mergedNow.indexOfFirst { remoteIdentityKey(it) == remoteIdentityKey(addedNow) }
-        SecurityVault.setActiveIndex(
-          ctx,
-          if (mergedNow.isEmpty()) 0
-          else if (addedIndex >= 0) addedIndex
-          else if (newActive >= 0) newActive
-          else SecurityVault.getActiveIndex(ctx).coerceIn(0, mergedNow.lastIndex)
-        )
-        syncPrefs.edit()
-          .putBoolean("initialized", true)
-          .putString("fingerprint", SecurityVault.sha256(importedCanon))
-          .putLong("last_applied_updated_at", maxOf(lastApplied, snapUpdated))
-          .apply()
-        clearAllCache()
-        return@withContext true
-      } else if (importedCanon == localCanon && !hasUnpublishedLocal) {
-        syncPrefs.edit()
-          .putBoolean("initialized", true)
-          .putString("fingerprint", SecurityVault.sha256(localCanon))
-          .putLong("last_applied_updated_at", maxOf(lastApplied, snapUpdated))
-          .apply()
+      // البوابة تنشر عبر ntfy.envs.net فقط؛ فحصه مباشرةً يتجنب تأخير مضاعف من خوادم غير مشتركة.
+      val body = try {
+        httpGet("https://ntfy.envs.net/$topic/json?poll=1&since=15m")
+      } catch (_: Exception) {
+        return@withContext false
       }
-      false
+      if (body.isBlank()) return@withContext false
+      var activated = false
+      body.lineSequence().forEach { line ->
+        if (line.isNotBlank()) {
+          val ev = JSONObject(line)
+          if (ev.optString("event") == "message") {
+            val msgId = ev.optString("id")
+            val prefsRelay = ctx.getSharedPreferences("omiga_relay_ids", android.content.Context.MODE_PRIVATE)
+            val processedIds = (prefsRelay.getStringSet("ids", null) ?: emptySet<String>()).toMutableSet()
+            if (!processedIds.contains(msgId)) {
+              val dec = SecurityVault.decryptCloudRelayMsg(ctx, ev.optString("message"))
+              if (dec != null) {
+                fun cloudValue(o: org.json.JSONObject, vararg keys: String): String {
+                                                            for (key in keys) {
+                                                                val value = o.optString(key).trim()
+                                                                if (value.isNotEmpty()) return value
+                                                            }
+                                                            return ""
+                                                        }
+                                                        val _arr = dec.optJSONArray("playlists")
+                                                        val _items = ArrayList<org.json.JSONObject>()
+                                                        if (_arr != null) {
+                                                            for (_i in 0 until _arr.length()) _items.add(_arr.getJSONObject(_i))
+                                                        } else if (dec.optString("url").isNotEmpty() || dec.optString("serverUrl").isNotEmpty() || dec.optString("host").isNotEmpty()) {
+                                                            _items.add(dec)
+                                                        }
+                                                        val hasAuthoritativeList = _arr != null || _items.isNotEmpty()
+                                                        if (hasAuthoritativeList) {
+                                                            val existing = SecurityVault.getPlaylists(ctx)
+                                                            val manual = existing.filterNot { it.id.startsWith("pl_") }
+                                                            val oldPinHashes = existing.filter { it.id.startsWith("pl_") && it.pinHash.isNotEmpty() }
+                                                              .associate { listOf(it.type.lowercase(), it.serverUrl, it.username, it.password, it.macAddress) to it.pinHash }
+                                                            val remote = ArrayList<PlaylistConfig>()
+                                                            for ((_k, _it) in _items.withIndex()) {
+                                                                val pin = cloudValue(_it, "pin").trim()
+                                                                var type = cloudValue(_it, "type").ifEmpty { "m3u" }.lowercase()
+                                                                type = when (type) {
+                                                                    "xc", "xstream", "xtream_codes", "xtream codes" -> "xtream"
+                                                                    "m3u8", "playlist" -> "m3u"
+                                                                    "stalker_portal", "stalker portal" -> "stalker"
+                                                                    else -> type
+                                                                }
+                                                                var url = cloudValue(_it, "url", "serverUrl", "host", "server")
+                                                                if (url.isNotEmpty() && !url.startsWith("http")) url = "http://$url"
+                                                                val user = cloudValue(_it, "user", "username")
+                                                                val pass = cloudValue(_it, "pass", "password")
+                                                                val macAddress = cloudValue(_it, "mac", "smac", "macAddress")
+                                                                val valid = url.isNotEmpty() && when (type) {
+                                                                    "xtream" -> user.isNotEmpty() && pass.isNotEmpty()
+                                                                    "stalker" -> macAddress.isNotEmpty()
+                                                                    "m3u" -> true
+                                                                    else -> false
+                                                                }
+                                                                if (!valid) continue
+                                                                val pinIdentity = listOf(type.lowercase(), url, user, pass, macAddress)
+                                                                val pinHash = if (pin.matches(Regex("\\d{4}"))) SecurityVault.sha256(pin) else oldPinHashes[pinIdentity].orEmpty()
+                                                                remote.add(PlaylistConfig("pl_${msgId}_$_k", cloudValue(_it, "name").ifEmpty { "OMIGA VIP" }, type, url, user, pass, macAddress, pinHash = pinHash))
+                                                            }
+                                                            val uniqueRemote = remote.distinctBy { listOf(it.type, it.serverUrl, it.username, it.password, it.macAddress) }
+                                                            val merged = (manual + uniqueRemote).toMutableList()
+                                                            SecurityVault.savePlaylists(ctx, merged)
+                                                            ctx.getSharedPreferences("omiga_portal_sync", Context.MODE_PRIVATE)
+                                                              .edit().putBoolean("initialized", true).apply()
+                                                            syncRemoteActivationsToPortal(ctx)
+                                                            if (merged.isNotEmpty()) {
+                                                                val active = if (uniqueRemote.isNotEmpty()) manual.size.coerceAtMost(merged.lastIndex)
+                                                                else SecurityVault.getActiveIndex(ctx).coerceIn(0, merged.lastIndex)
+                                                                SecurityVault.setActiveIndex(ctx, active)
+                                                            } else {
+                                                                SecurityVault.setActiveIndex(ctx, 0)
+                                                            }
+                                                            clearAllCache()
+                                                            if (uniqueRemote.isNotEmpty()) activated = true
+                                                            // Mark even empty-list updates processed, otherwise the delete repeats on every poll.
+                  processedIds.add(msgId); prefsRelay.edit().putStringSet("ids", processedIds).apply()
+                }
+              }
+            }
+          }
+        }
+      }
+      activated
     } catch (_: Exception) { false }
   }
 

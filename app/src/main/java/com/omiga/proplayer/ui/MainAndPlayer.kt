@@ -103,10 +103,8 @@ class MainTiviActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState); SoundHelper.init(this); ImmersiveHelper.applyLandscapeFullscreen(this); setContentView(R.layout.activity_main_tivi)
     PhoneFit17.tivi(this)
     miniView = findViewById(R.id.miniPlayerView); liveThreePane = findViewById(R.id.liveThreePane)
-    val rad = 18f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
+    val rad = 15f * resources.displayMetrics.density; val rp = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, rad) } }
     miniView.outlineProvider = rp; miniView.clipToOutline = true
-    val miniBox = findViewById<View>(R.id.miniPlayerContainer)
-    miniBox.outlineProvider = rp; miniBox.clipToOutline = true
     findViewById<ImageView>(R.id.ivMiniQuranArt)?.apply { outlineProvider = rp; clipToOutline = true }
     tvHeader = findViewById(R.id.tvPlaylistHeader); tvTitle = findViewById(R.id.tvPreviewTitle); tvTime = findViewById(R.id.tvPreviewTime); tvDesc = findViewById(R.id.tvPreviewDesc); tvClock = findViewById(R.id.tvClockTop); tvExpiry = findViewById(R.id.tvSubscriptionExpiry)
     val rvG = findViewById<RecyclerView>(R.id.rvGroups); rvChannels = findViewById(R.id.rvChannelsEpg); rvPosters = findViewById(R.id.rvPosterGrid)
@@ -183,15 +181,9 @@ class MainTiviActivity : AppCompatActivity() {
   private fun autoPlayOnce() {
     if (omigaAutoPlayed || isFinishing || mode != ContentMode.LIVE || curList.isEmpty()) return
     omigaAutoPlayed = true
+    if (PlayerSession.sharedPlayer?.isPlaying == true) return
     val last = PlayerSession.playingUrl ?: ""
     var idx = if (last.isNotEmpty()) curList.indexOfFirst { it.streamUrl == last } else -1
-    val sess07 = PlayerSession.sharedPlayer
-    if (sess07 != null && sess07.playbackState != Player.STATE_IDLE && idx < 0) {
-      sess07.stop(); sess07.clearMediaItems()
-      PlayerSession.playingUrl = ""
-      PlayerSession.channelList = emptyList()
-      PlayerSession.currentIndex = 0
-    } else if (sess07?.isPlaying == true) return
     if (mode!=ContentMode.LIVE && idx<0)idx=0
     if (idx < 0) idx = curList.indexOfFirst { row14 ->
       val n14=row14.name.trim()
@@ -306,16 +298,6 @@ class MainTiviActivity : AppCompatActivity() {
     val pl = if (pls.isNotEmpty()) pls[SecurityVault.getActiveIndex(this).coerceIn(0, pls.lastIndex)] else null
     // OMIGA_V14_PATCH_01
     liveId07 = if(mode == ContentMode.LIVE) pl?.id.orEmpty() else ""
-    val newPlId07 = pl?.id.orEmpty()
-    if (newPlId07.isNotEmpty() && newPlId07 != loadedPlId07 && PlayerSession.playingUrl.isNotBlank()) {
-      PlayerSession.sharedPlayer?.stop()
-      PlayerSession.sharedPlayer?.clearMediaItems()
-      PlayerSession.playingUrl = ""
-      PlayerSession.channelList = emptyList()
-      PlayerSession.currentIndex = 0
-      previewId = null
-    }
-    loadedPlId07 = newPlId07
     val deferStalkerExpiry = mode == ContentMode.LIVE && pl != null
     if (deferStalkerExpiry) {
         ++expiryRequest
@@ -386,9 +368,6 @@ class MainTiviActivity : AppCompatActivity() {
         if(generationNow09!=generation09 || isDestroyed || isFinishing)return@launch
         apply14(fetched,grps,generationNow09,early09==null,true)
         if(generationNow09!=generation09 || isDestroyed || isFinishing)return@launch
-        if (modeNow09 == ContentMode.LIVE && pl != null && fetched.isNotEmpty()) {
-          CategoryVault.ensureAsync(pl, fetched)
-        }
       }else{
         allList = fetched;PlayerSession.allFetchedChannels=fetched
         grpAdapter.submit(grps);curList=initialSlice;refreshLists()
@@ -408,7 +387,6 @@ class MainTiviActivity : AppCompatActivity() {
   }
 
   private var liveId07 = ""
-  private var loadedPlId07 = ""
   private val miniRetry05 = OmigaRetry05 { p ->
     mode == ContentMode.LIVE && miniView.player === p && !openingFull &&
         !isFinishing && PlayerSession.sharedPlayer === p
@@ -441,13 +419,6 @@ class MainTiviActivity : AppCompatActivity() {
   }
   override fun onResume() {
     super.onResume()
-    if (mode != ContentMode.QURAN && loadedPlId07.isNotEmpty()) {
-      val plsNow = SecurityVault.getPlaylists(this)
-      val activeNow = if (plsNow.isEmpty()) null else plsNow[SecurityVault.getActiveIndex(this).coerceIn(0, plsNow.lastIndex)]
-      if (activeNow != null && activeNow.id != loadedPlId07) {
-        loadStreams()
-      }
-    }
     val returning05 = openingFull
     if(returning05 && mode==ContentMode.LIVE){
       val picked14=PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)
@@ -752,10 +723,9 @@ class FullPlayerActivity : AppCompatActivity() {
   private fun player09():ExoPlayer {
     val ch=PlayerSession.channelList.getOrNull(PlayerSession.currentIndex)
     val kind09=intent.getStringExtra("omiga.content08").orEmpty()
-    val isHaram = standaloneHaram06 || (ch != null && (ch.id == "q_makkah" || ch.id == "q_madinah"))
-    if(isHaram || (ch!=null && ch.surahNumber==0 && kind09!="LIVE" && kind09!="QURAN" && !ch.id.startsWith("q_"))){
-      val lw=ch?.streamUrl.orEmpty().lowercase()
-      if(isHaram || kind09=="MOVIES" || kind09=="SERIES" || (ch != null && (ch.surahNumber > 0 || lw.endsWith(".mp4") || lw.endsWith(".mkv") || lw.endsWith(".avi") || lw.contains("/movie/") || lw.contains("/series/") || ch.epgNow.contains("VOD", true)))){
+    if(ch!=null && !standaloneHaram06 && ch.surahNumber==0 && kind09!="LIVE" && kind09!="QURAN" && !ch.id.startsWith("q_")){
+      val lw=ch.streamUrl.lowercase()
+      if(kind09=="MOVIES" || kind09=="SERIES" || (ch.surahNumber > 0 || lw.endsWith(".mp4") || lw.endsWith(".mkv") || lw.endsWith(".avi") || lw.contains("/movie/") || lw.contains("/series/") || ch.epgNow.contains("VOD", true))){
         PlayerSession.sharedPlayer?.let { it.pause();it.stop();it.clearMediaItems() }
         PlayerSession.playingUrl="";ownUrl09=""
         val fresh09=InternalHlsTsEngine.build4kPlayer(this,false)
@@ -835,7 +805,7 @@ class FullPlayerActivity : AppCompatActivity() {
   private val hh = Handler(Looper.getMainLooper())
   private val hideRun = Runnable { hud.visibility = View.GONE }
   private val hideDrawerRun = Runnable { leftDrawer.visibility = View.GONE }
-  private val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+  private val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FIT)
   private var mIdx = 0; private var fallbackTried = false; private var curUrl = ""
 
   private val progRun = object : Runnable {
@@ -908,7 +878,7 @@ class FullPlayerActivity : AppCompatActivity() {
 
     pv.setOnClickListener { if (leftDrawer.visibility == View.VISIBLE) leftDrawer.visibility = View.GONE else toggleHud() }
     quranBox.setOnClickListener { toggleHud() }
-    val cycleAsp: (View) -> Unit = { mIdx = (mIdx + 1) % modes.size; pv.resizeMode = modes[mIdx]; val pl065 = pv.player; if (pl065 != null) { pv.player = null; pv.player = pl065 }; pv.requestLayout(); pv.post { pv.requestLayout() }; showHud() }
+    val cycleAsp: (View) -> Unit = { mIdx = (mIdx + 1) % modes.size; pv.resizeMode = modes[mIdx]; showHud() }
 
     findViewById<Button>(R.id.btnTopBack).setOnClickListener { finish() }
     findViewById<Button>(R.id.btnHudGuide).setOnClickListener { finish() }

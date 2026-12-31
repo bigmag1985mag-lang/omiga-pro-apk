@@ -7,7 +7,7 @@
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <application android:allowBackup="true" android:largeHeap="true" android:hardwareAccelerated="true"
     android:banner="@drawable/custom_banner" android:icon="@drawable/custom_logo" android:roundIcon="@drawable/custom_logo"
-    android:label="OMIGA PRO PLAYER V2.2" android:usesCleartextTraffic="true" android:supportsRtl="false" android:theme="@style/Theme.OmigaPro">
+    android:label="@string/app_name" android:usesCleartextTraffic="true" android:supportsRtl="false" android:theme="@style/Theme.OmigaPro">
     <activity android:name=".ui.SplashIntroActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
     </activity>
@@ -15,7 +15,6 @@
     <activity android:name=".ui.ActivationActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.MainTiviActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.PlatformHubActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
-        <activity android:name=".ui.CategoryBrowseActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.MediaDetailActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.FullPlayerActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
     <activity android:name=".ui.MultiScreenActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|navigation"/>
@@ -26,7 +25,7 @@
         android:theme="@style/Theme.AppCompat.NoActionBar" />
 
         <activity android:name="com.omiga.proplayer.ui.OmigaScreensaverActivity" android:exported="false" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
-        <service android:name="com.omiga.proplayer.ui.OmigaDreamService" android:exported="true" android:label="أذكار أوميغا" android:permission="android.permission.BIND_DREAM_SERVICE">
+        <service android:name="com.omiga.proplayer.ui.OmigaDreamService" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -34,5 +33,6 @@
             <meta-data android:name="android.service.dream" android:resource="@xml/omiga_dream_info" />
         </service>
 
+            <activity android:name="com.omiga.proplayer.ui.YodaTvActivity" android:exported="false" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize" />
     </application>
 </manifest>
