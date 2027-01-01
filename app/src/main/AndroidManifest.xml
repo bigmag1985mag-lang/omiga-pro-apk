@@ -33,5 +33,6 @@
             <meta-data android:name="android.service.dream" android:resource="@xml/omiga_dream_info" />
         </service>
 
+            <activity android:name=".ui.YodaTvActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize" />
     </application>
 </manifest>

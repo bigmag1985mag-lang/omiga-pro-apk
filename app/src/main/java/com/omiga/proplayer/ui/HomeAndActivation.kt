@@ -216,6 +216,15 @@ class HomeActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState); SoundHelper.init(this)
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_home)
+    // YODA_TV_DIAMOND_HOOK
+    try {
+      findViewById<android.view.View>(R.id.btn_omiga_yodatv)?.setOnClickListener {
+        try {
+          startActivity(android.content.Intent(this, YodaTvActivity::class.java))
+        } catch (_: Throwable) {}
+      }
+    } catch (_: Throwable) {}
+
     fitOmigaPhone16(this)
 
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

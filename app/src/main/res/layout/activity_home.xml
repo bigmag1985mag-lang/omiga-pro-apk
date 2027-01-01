@@ -55,4 +55,16 @@
     </HorizontalScrollView>
   </LinearLayout>
   </ScrollView>
+
+    <ImageButton
+        android:id="@+id/btn_omiga_yodatv"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="18dp"
+        android:background="@drawable/bg_gtv_circle_ring"
+        android:contentDescription="Yoda TV"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_omiga_yodatv_diamond" />
 </FrameLayout>
