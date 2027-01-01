@@ -150,6 +150,8 @@ class SplashIntroActivity : AppCompatActivity() {
 }
 
 class HomeActivity : AppCompatActivity() {
+  private var homeExtras: HomeExtras? = null
+  override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { homeExtras?.onTouch(ev); return super.dispatchTouchEvent(ev) }
   override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean { SoundHelper.onKey(event); return super.dispatchKeyEvent(event) }
   override fun startActivity(intent: android.content.Intent?, options: android.os.Bundle?) { SoundHelper.transition(); super.startActivity(intent, options) }
 
@@ -233,17 +235,7 @@ class HomeActivity : AppCompatActivity() {
     setContentView(R.layout.activity_home)
     fitOmigaPhone16(this)
     // YODA_FLOAT_V207
-    val yodaSize = (52 * resources.displayMetrics.density).toInt()
-    val yoda = android.widget.ImageButton(this)
-    yoda.setImageResource(R.drawable.ic_yoda_diamond_modern)
-    yoda.setBackgroundResource(R.drawable.bg_gtv_circle_ring)
-    yoda.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-    yoda.contentDescription = "Yoda TV"
-    yoda.isFocusable = true
-    yoda.setOnClickListener { startActivity(Intent(this, YodaTvActivity::class.java)) }
-    val yodaPlace = android.widget.FrameLayout.LayoutParams(yodaSize, yodaSize, android.view.Gravity.BOTTOM or android.view.Gravity.END)
-    yodaPlace.setMargins(24, 24, 24, 24)
-    addContentView(yoda, yodaPlace)
+    homeExtras = HomeExtras(this).also { it.install() }
     if (intent?.getBooleanExtra("omiga.open_playlists", false) == true) {
       intent?.removeExtra("omiga.open_playlists")
       window.decorView.post { showQuickPlaylistsPopup() }

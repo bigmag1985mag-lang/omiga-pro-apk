@@ -35,5 +35,7 @@
 
             <activity android:name=".ui.YodaTvActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize" />
         <provider android:name="com.omiga.proplayer.CrashCatcher" android:authorities="${applicationId}.crashcatcher" android:exported="false" />
+        <activity android:name="com.omiga.proplayer.ui.YodaWebActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="keyboardHidden|orientation|screenSize" />
+        <activity android:name="com.omiga.proplayer.ui.RadioActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="keyboardHidden|orientation|screenSize" />
     </application>
 </manifest>
