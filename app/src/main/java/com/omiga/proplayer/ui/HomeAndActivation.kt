@@ -866,7 +866,7 @@ private fun fitOmigaPhone16(activity:android.app.Activity){
   val row=settings.parent as? android.widget.LinearLayout ?: return
   val parent=row.parent as? android.widget.LinearLayout ?: return
   if(parent.orientation!=1 || row.orientation!=0 || row.childCount!=13)return
-  val expected=intArrayOf(R.id.cardQuran8k,R.id.pillForYou,R.id.cardMainEnter,R.id.cardMovies8k,R.id.cardSeries8k,R.id.btnPlaylistSwitch,R.id.cardFav8k,0,R.id.cardActHub,R.id.cardReloadAll,R.id.cardOwnerInfo,R.id.btnHomeSettings,R.id.tvHomeClock)
+  val expected=intArrayOf(R.id.cardQuran8k,R.id.pillForYou,R.id.cardMainEnter,R.id.cardMovies8k,R.id.cardSeries8k,R.id.btnPlaylistSwitch,R.id.cardFav8k,0,R.id.cardActHub,R.id.cardReloadAll,R.id.cardOwnerInfo,R.id.btnHomeSettings,R.id.btn_omiga_yodatv,R.id.tvHomeClock)
   val views=(0..12).map{row.getChildAt(it)}
   if(views.indices.any{expected[it]!=0 && views[it].id!=expected[it]})return
   val labels=(1..6).map{views[it] as android.widget.TextView}
