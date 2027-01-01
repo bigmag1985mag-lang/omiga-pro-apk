@@ -194,7 +194,7 @@ internal object PhoneFit17 {
         }
         (a.findViewById<ImageView>(R.id.ivActLogo)?.parent as? LinearLayout)?.let { head ->
             head.layoutParams.height = dp(a, 68)
-            val titleText = head.findViewById<TextView>(R.id.ivActLogo)?.parent?.let {
+            run {
                 for (i in 0 until head.childCount) {
                     val c = head.getChildAt(i)
                     if (c is LinearLayout) {
