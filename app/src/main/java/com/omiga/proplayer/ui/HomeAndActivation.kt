@@ -319,7 +319,7 @@ class HomeActivity : AppCompatActivity() {
       pls[idx] = p.copy(name = name.ifEmpty { p.name }, serverUrl = url.ifEmpty { p.serverUrl }, username = user, password = pass, macAddress = mac)
       SecurityVault.savePlaylists(this, pls)
       if (p.id.startsWith("pl_")) IptvRepository.syncRemoteActivationsToPortal(applicationContext, forceLocalState = true)
-      IptvRepository.clearAllCache(); updateLabel(); refreshHistoryRow()
+      IptvRepository.clearAllCache(); /* PREFETCH_V27 */ Thread { try { IptvRepository.clearAllCache() } catch (_: Throwable) {} }.start(); updateLabel(); refreshHistoryRow()
       Toast.makeText(this, "✅ تم حفظ التعديل", Toast.LENGTH_SHORT).show()
     }
     NeoDialogs.showInput(this, "✏️ تعديل الاسم", "اسم القائمة", p.name) { name ->
@@ -380,7 +380,7 @@ class HomeActivity : AppCompatActivity() {
     NeoDialogs.showList(this, "📂 إدارة القوائم (اضغط للتفعيل أو الحذف أو التعديل)", labels, "➕ إضافة قائمة جديدة", { askPinIfLocked { startActivity(Intent(this, ActivationActivity::class.java)) } }) { picked ->
       val chosen = pls[picked]
       NeoDialogs.showList(this, "⚙️ القائمة: ${chosen.name}", arrayOf("✅ تفعيل وتشغيل القائمة", "🗑️ حذف هذه القائمة نهائياً", "✏️ تعديل هذه القائمة")) { actIdx ->
-        if (actIdx == 2) { askPinIfLocked { editPlaylist(pls, picked) } } else if (actIdx == 0) { SecurityVault.setActiveIndex(this, picked); TvLists07.lastPlayed = ""; if (picked != curIdx) IptvRepository.clearAllCache(); updateLabel(); refreshHistoryRow(); Toast.makeText(this, "✅ تم التفعيل: ${chosen.name}", Toast.LENGTH_SHORT).show(); openSection("LIVE") }
+        if (actIdx == 2) { askPinIfLocked { editPlaylist(pls, picked) } } else if (actIdx == 0) { SecurityVault.setActiveIndex(this, picked); TvLists07.lastPlayed = ""; if (picked != curIdx) IptvRepository.clearAllCache(); updateLabel(); refreshHistoryRow(); Toast.makeText(this, "✅ تم التفعيل: ${chosen.name}", Toast.LENGTH_SHORT).show() }
         else if (actIdx == 1) { confirmDeletePlaylist(chosen) }
       }
     }
@@ -664,7 +664,7 @@ class ActivationActivity : AppCompatActivity() {
       fixFocus(type)
     }
 
-    findViewById<Button>(R.id.tabActQr).setOnClickListener { setTab("qr") }
+    findViewById<Button>(R.id.tabActQr).setOnClickListener { guardQrWithPin0301(this) { setTab("qr"); showActivationListOrForm() } }
     findViewById<Button>(R.id.tabActXtream).setOnClickListener { setTab("xtream"); etHost.requestFocus() }
     findViewById<Button>(R.id.tabActM3u).setOnClickListener { setTab("m3u"); etHost.requestFocus() }
     findViewById<Button>(R.id.tabActStalker).setOnClickListener { setTab("stalker"); etHost.requestFocus() }
@@ -916,4 +916,28 @@ private fun fitOmigaPhone16(activity:android.app.Activity){
   }
   row.addOnLayoutChangeListener{_,l,_,r,_,_,_,_,_->if(r-l>0 && r-l!=lastWidth+row.paddingLeft+row.paddingRight)row.post{layoutPhone(row.width)}}
   row.post{layoutPhone(row.width)}
+}
+
+
+private fun guardQrWithPin0301(activity: android.app.Activity, onVerified: () -> Unit) {
+    val input = android.widget.EditText(activity).apply {
+        hint = "أدخل كود PIN"
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        maxLines = 1
+    }
+    android.app.AlertDialog.Builder(activity)
+        .setTitle("التحقق من كود PIN")
+        .setMessage("أدخل كود PIN للمتابعة")
+        .setView(input)
+        .setPositiveButton("تأكيد") { d, _ ->
+            val code = input.text?.toString()?.trim().orEmpty()
+            if (code == "0301") {
+                d.dismiss()
+                onVerified()
+            } else {
+                android.widget.Toast.makeText(activity, "كود PIN غير صحيح", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        .setNegativeButton("إلغاء") { d, _ -> d.dismiss() }
+        .show()
 }
