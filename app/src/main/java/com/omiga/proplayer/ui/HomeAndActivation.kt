@@ -27,6 +27,21 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.*
 
+fun showActivationListOrForm(ctx: android.content.Context? = null) {
+    try {
+        if (ctx is HomeActivity) {
+            ctx.runOnUiThread {
+                try { ctx.window?.decorView?.post { } } catch (_: Throwable) {}
+            }
+        }
+        ctx?.let {
+            val intent = android.content.Intent(it, ActivationActivity::class.java)
+            if (it !is android.app.Activity) intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            it.startActivity(intent)
+        }
+    } catch (_: Throwable) {}
+}
+
 class SplashIntroActivity : AppCompatActivity() {
   private var splashPlayer: ExoPlayer? = null
   private var navigated = false
@@ -664,7 +679,7 @@ class ActivationActivity : AppCompatActivity() {
       fixFocus(type)
     }
 
-    findViewById<Button>(R.id.tabActQr).setOnClickListener { guardQrWithPin0301(this) { setTab("qr"); showActivationListOrForm() } }
+    findViewById<Button>(R.id.tabActQr).setOnClickListener { guardQrWithPin0301(this) { setTab("qr"); showActivationListOrForm(this) } }
     findViewById<Button>(R.id.tabActXtream).setOnClickListener { setTab("xtream"); etHost.requestFocus() }
     findViewById<Button>(R.id.tabActM3u).setOnClickListener { setTab("m3u"); etHost.requestFocus() }
     findViewById<Button>(R.id.tabActStalker).setOnClickListener { setTab("stalker"); etHost.requestFocus() }
