@@ -232,6 +232,22 @@ class HomeActivity : AppCompatActivity() {
     ImmersiveHelper.applyLandscapeFullscreen(this)
     setContentView(R.layout.activity_home)
     fitOmigaPhone16(this)
+    // YODA_FLOAT_V207
+    val yodaSize = (52 * resources.displayMetrics.density).toInt()
+    val yoda = android.widget.ImageButton(this)
+    yoda.setImageResource(R.drawable.ic_yoda_diamond_modern)
+    yoda.setBackgroundResource(R.drawable.bg_gtv_circle_ring)
+    yoda.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+    yoda.contentDescription = "Yoda TV"
+    yoda.isFocusable = true
+    yoda.setOnClickListener { startActivity(Intent(this, YodaTvActivity::class.java)) }
+    val yodaPlace = android.widget.FrameLayout.LayoutParams(yodaSize, yodaSize, android.view.Gravity.BOTTOM or android.view.Gravity.END)
+    yodaPlace.setMargins(24, 24, 24, 24)
+    addContentView(yoda, yodaPlace)
+    if (intent?.getBooleanExtra("omiga.open_playlists", false) == true) {
+      intent?.removeExtra("omiga.open_playlists")
+      window.decorView.post { showQuickPlaylistsPopup() }
+    }
 
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() { NeoDialogs.showExitConfirm(this@HomeActivity) }
@@ -688,7 +704,7 @@ class ActivationActivity : AppCompatActivity() {
       fixFocus(type)
     }
 
-    findViewById<Button>(R.id.tabActQr).setOnClickListener { guardQrWithPin0301(this) { setTab("qr"); showActivationListOrForm(this) } }
+    findViewById<Button>(R.id.tabActQr).setOnClickListener { guardQrWithPin0301(this) { setTab("qr") } }
     findViewById<Button>(R.id.tabActXtream).setOnClickListener { setTab("xtream"); etHost.requestFocus() }
     findViewById<Button>(R.id.tabActM3u).setOnClickListener { setTab("m3u"); etHost.requestFocus() }
     findViewById<Button>(R.id.tabActStalker).setOnClickListener { setTab("stalker"); etHost.requestFocus() }
@@ -699,7 +715,7 @@ class ActivationActivity : AppCompatActivity() {
         if (changed && SecurityVault.getPlaylists(this@ActivationActivity).isNotEmpty()) {
           Toast.makeText(this@ActivationActivity, "✅ تم استلام التفعيل السحابي بنجاح!", Toast.LENGTH_LONG).show()
           val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this@ActivationActivity)
-          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
+          startActivity(Intent(this@ActivationActivity, HomeActivity::class.java).putExtra("omiga.open_playlists", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish()
         } else if (changed) {
           Toast.makeText(this@ActivationActivity, "تم تحديث القائمة السحابية", Toast.LENGTH_SHORT).show()
         } else Toast.makeText(this@ActivationActivity, "بانتظار إرسال الباقة من الموقع...", Toast.LENGTH_SHORT).show()
@@ -730,7 +746,7 @@ class ActivationActivity : AppCompatActivity() {
         if (IptvRepository.checkGlobalCloudActivation(this@ActivationActivity) && SecurityVault.getPlaylists(this@ActivationActivity).isNotEmpty()) {
           Toast.makeText(this@ActivationActivity, "✅ تم تفعيل الجهاز عن بعد بنجاح!", Toast.LENGTH_LONG).show()
           val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this@ActivationActivity)
-          startActivity(Intent(this@ActivationActivity, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
+          startActivity(Intent(this@ActivationActivity, HomeActivity::class.java).putExtra("omiga.open_playlists", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish()
           break
         }
         delay(900L)
