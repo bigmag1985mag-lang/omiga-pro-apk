@@ -384,6 +384,15 @@ class HomeActivity : AppCompatActivity() {
       }.show()
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.getBooleanExtra("omiga.open_playlists", false)) {
+      intent.removeExtra("omiga.open_playlists")
+      window?.decorView?.post { try { showQuickPlaylistsPopup() } catch (_: Throwable) {} }
+    }
+  }
+
   private fun showQuickPlaylistsPopup() {
     val pls = SecurityVault.getPlaylists(this).toMutableList()
     if (pls.isEmpty()) { startActivity(Intent(this, ActivationActivity::class.java)); return }
