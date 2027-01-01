@@ -34,5 +34,6 @@
         </service>
 
             <activity android:name=".ui.YodaTvActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize" />
+        <provider android:name="com.omiga.proplayer.CrashCatcher" android:authorities="${applicationId}.crashcatcher" android:exported="false" />
     </application>
 </manifest>
