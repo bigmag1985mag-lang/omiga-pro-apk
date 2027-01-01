@@ -708,7 +708,7 @@ class ActivationActivity : AppCompatActivity() {
       IptvRepository.clearAllCache()
       Toast.makeText(this, "✅ تم التفعيل بنجاح!", Toast.LENGTH_SHORT).show()
       val accepted14=android.os.SystemClock.elapsedRealtime();IptvRepository.prefetchActive(this)
-      startActivity(Intent(this, MainTiviActivity::class.java).putExtra("omiga.start14",accepted14)); finish()
+      Thread { try { IptvRepository.prefetchActive(applicationContext) } catch (_: Throwable) {} }.start(); startActivity(Intent(this, HomeActivity::class.java).putExtra("omiga.open_playlists", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish()
     }
 
     setTab("qr")
