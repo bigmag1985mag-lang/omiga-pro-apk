@@ -44,11 +44,11 @@ class HomeExtras(private val a: Activity) {
         return null
     }
 
-    private fun box(content: View, click: () -> Unit): FrameLayout {
+    private fun box(content: View, pad: Int = 10, click: () -> Unit): FrameLayout {
         val f = FrameLayout(a)
         val ring = a.resources.getIdentifier("bg_gtv_circle_ring", "drawable", a.packageName)
         if (ring != 0) f.setBackgroundResource(ring)
-        f.addView(content, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(10), dp(10), dp(10), dp(10)) })
+        f.addView(content, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(pad), dp(pad), dp(pad), dp(pad)) })
         f.isFocusable = true
         f.isClickable = true
         f.setOnClickListener { click() }
@@ -65,13 +65,13 @@ class HomeExtras(private val a: Activity) {
         val items = mutableListOf<View>()
         if (q != null) {
             val d = image(q)?.drawable?.constantState?.newDrawable()
-            items.add(box(if (d != null) ImageView(a).apply { setImageDrawable(d) } else emoji("📖")) { q.performClick() })
+            items.add(box(if (d != null) ImageView(a).apply { setImageDrawable(d); scaleType = ImageView.ScaleType.FIT_CENTER; scaleX = 1.3f; scaleY = 1.3f } else emoji("📖").apply { textSize = 32f }, 3) { q.performClick() })
             q.visibility = View.GONE
         } else Toast.makeText(a, "لم أجد أيقونة القرآن", Toast.LENGTH_LONG).show()
-        items.add(box(emoji("📻")) { a.startActivity(Intent(a, RadioActivity::class.java)) })
+        items.add(box(ImageView(a).apply { setImageResource(a.resources.getIdentifier("omiga_radio_3d_logo", "drawable", a.packageName)) }, 2) { a.startActivity(Intent(a, RadioActivity::class.java)) })
         val yoda = ImageView(a)
-        yoda.setImageResource(a.resources.getIdentifier("ic_yoda_diamond_modern", "drawable", a.packageName))
-        items.add(box(yoda) { a.startActivity(Intent(a, YodaWebActivity::class.java)) })
+        yoda.setImageResource(a.resources.getIdentifier("omiga_movies_3d_logo", "drawable", a.packageName))
+        items.add(box(yoda, 2) { a.startActivity(Intent(a, YodaWebActivity::class.java)) })
 
         val size = minOf(dp(64), a.resources.displayMetrics.widthPixels / 11)
         var at = row.indexOfChild(first)
