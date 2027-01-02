@@ -55,9 +55,9 @@ object InternalHlsTsEngine {
   fun build4kPlayer(ctx: Context, fast: Boolean = true): ExoPlayer {
     val app = ctx.applicationContext; val bm = SecurityVault.getBufferMode(app)
     val lc = DefaultLoadControl.Builder().setBufferDurationsMs(if (bm == 0 || fast) 4000 else 12000, if (bm == 2) 55000 else 35000, if (bm == 2) 1400 else if (fast) 850 else 1000, 2000).setPrioritizeTimeOverSizeThresholds(true).build()
-    val rf = DefaultRenderersFactory(app).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER).setEnableDecoderFallback(true)
+    val rf = DefaultRenderersFactory(app).setMediaCodecSelector(com.omiga.proplayer.ui.OmigaCodec.soft).setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER).setEnableDecoderFallback(true)
     val ts = DefaultTrackSelector(app).apply { parameters = buildUponParameters().clearVideoSizeConstraints().setExceedRendererCapabilitiesIfNecessary(true).build() }
-    return ExoPlayer.Builder(app, rf).setRenderersFactory(com.omiga.proplayer.ui.OmigaCodec.factory(app, rf)).setTrackSelector(ts).setLoadControl(lc).setWakeMode(C.WAKE_MODE_NETWORK).setMediaSourceFactory(DefaultMediaSourceFactory(buildHttpFactory(app), buildExtractors())).build().also { applyNaturalColors(it) }
+    return ExoPlayer.Builder(app, rf).setRenderersFactory(com.omiga.proplayer.ui.OmigaCodec.factory(app)).setTrackSelector(ts).setLoadControl(lc).setWakeMode(C.WAKE_MODE_NETWORK).setMediaSourceFactory(DefaultMediaSourceFactory(buildHttpFactory(app), buildExtractors())).build().also { applyNaturalColors(it) }
   }
   fun obtainSharedPlayer(ctx: Context): ExoPlayer = PlayerSession.sharedPlayer ?: build4kPlayer(ctx, true).also { PlayerSession.sharedPlayer = it }
 
