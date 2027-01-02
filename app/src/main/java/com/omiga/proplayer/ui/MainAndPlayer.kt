@@ -1159,6 +1159,8 @@ class FullPlayerActivity : AppCompatActivity() {
 private object OmigaViews05 {
   private var previous: java.lang.ref.WeakReference<androidx.media3.ui.PlayerView>? = null
   fun show(p: Player, target: androidx.media3.ui.PlayerView) {
+ OmigaDiag.watch(p, target.context)
+
         val from = previous?.get()?.takeIf { it.player === p }
         if (from !== target) androidx.media3.ui.PlayerView.switchTargetView(p, from, target)
         else if (target.player !== p) target.player = p
