@@ -506,7 +506,7 @@ class MultiScreenActivity : AppCompatActivity() {
     // بناء مشغل خفيف مخصص للـ Multi-Screen لتفادي استهلاك معالجات الأجهزة الضعيفة
     for (i in 0..3) {
       val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-        .setBufferDurationsMs(1500, 4000, 500, 1000)
+        .setBufferDurationsMs(1500, 4000, 1500, 1500)
         .build()
 
       val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
@@ -1159,18 +1159,10 @@ class FullPlayerActivity : AppCompatActivity() {
 private object OmigaViews05 {
   private var previous: java.lang.ref.WeakReference<androidx.media3.ui.PlayerView>? = null
   fun show(p: Player, target: androidx.media3.ui.PlayerView) {
-        val old = previous?.get()
+        val from = previous?.get()?.takeIf { it.player === p }
+        if (from !== target) androidx.media3.ui.PlayerView.switchTargetView(p, from, target)
+        else if (target.player !== p) target.player = p
         previous = java.lang.ref.WeakReference(target)
-        if (old === target && target.player === p) return
-        val reload = old != null && old !== target && p.currentMediaItem != null && p.playbackState != Player.STATE_IDLE
-        if (reload) p.stop()
-        if (old != null && old !== target) old.player = null
-        target.player = null
-        target.player = p
-        if (reload) {
-            if (p.isCurrentMediaItemLive) p.seekToDefaultPosition()
-            p.prepare()
-        }
     }
   fun leave(view: androidx.media3.ui.PlayerView) {
     if (previous?.get() === view) previous = null
