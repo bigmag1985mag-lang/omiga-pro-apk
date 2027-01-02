@@ -2,6 +2,8 @@ package com.omiga.proplayer.ui
 import com.omiga.proplayer.R
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.*
@@ -44,10 +46,21 @@ class HomeExtras(private val a: Activity) {
         return null
     }
 
-    private fun box(content: View, pad: Int = 10, click: () -> Unit): FrameLayout {
+    private fun snap(v: View, px: Int): Bitmap? {
+        if (v.width <= 0 || v.height <= 0) return null
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val sc = minOf(px.toFloat() / v.width, px.toFloat() / v.height)
+        c.translate((px - v.width * sc) / 2, (px - v.height * sc) / 2)
+        c.scale(sc, sc)
+        v.draw(c)
+        return bmp
+    }
+
+    private fun box(content: View, pad: Int = 10, useRing: Boolean = true, click: () -> Unit): FrameLayout {
         val f = FrameLayout(a)
         val ring = a.resources.getIdentifier("bg_gtv_circle_ring", "drawable", a.packageName)
-        if (ring != 0) f.setBackgroundResource(ring)
+        if (ring != 0 && useRing) f.setBackgroundResource(ring)
         f.addView(content, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(pad), dp(pad), dp(pad), dp(pad)) })
         f.isFocusable = true
         f.isClickable = true
@@ -65,7 +78,8 @@ class HomeExtras(private val a: Activity) {
         val items = mutableListOf<View>()
         if (q != null) {
             val d = image(q)?.drawable?.constantState?.newDrawable()
-            items.add(box(if (d != null) ImageView(a).apply { setImageDrawable(d); scaleType = ImageView.ScaleType.FIT_CENTER; scaleX = 1.3f; scaleY = 1.3f } else emoji("📖").apply { textSize = 32f }, 3) { q.performClick() })
+            val bm = snap(q, dp(96))
+            items.add(box(if (bm != null) ImageView(a).apply { setImageBitmap(bm); scaleType = ImageView.ScaleType.FIT_CENTER } else if (d != null) ImageView(a).apply { setImageDrawable(d) } else emoji("📖"), if (q.background != null) 0 else 6, q.background == null) { q.performClick() })
             q.visibility = View.GONE
         } else Toast.makeText(a, "لم أجد أيقونة القرآن", Toast.LENGTH_LONG).show()
         items.add(box(ImageView(a).apply { setImageResource(a.resources.getIdentifier("omiga_radio_3d_logo", "drawable", a.packageName)) }, 2) { a.startActivity(Intent(a, RadioActivity::class.java)) })

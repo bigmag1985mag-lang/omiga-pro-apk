@@ -54,7 +54,6 @@ class SplashIntroActivity : AppCompatActivity() {
 
     val pv = findViewById<PlayerView>(R.id.pvSplashIntro)
     val fallback = findViewById<LinearLayout>(R.id.splashFallbackBox)
-    val brand = IntroBrand(this)
 
     pv.setOnClickListener { proceedToHome() }
     watchdog.postDelayed({ proceedToHome() }, 10500L)
@@ -75,7 +74,6 @@ class SplashIntroActivity : AppCompatActivity() {
               if (dur in 2000L..20000L) {
                 watchdog.removeCallbacksAndMessages(null)
                 watchdog.postDelayed({ proceedToHome() }, dur + 700L)
-                brand.schedule(maxOf(0L, dur - 1000L - exo.currentPosition))
               }
             }
           }
