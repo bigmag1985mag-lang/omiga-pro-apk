@@ -78,8 +78,7 @@ class HomeExtras(private val a: Activity) {
         val items = mutableListOf<View>()
         if (q != null) {
             val d = image(q)?.drawable?.constantState?.newDrawable()
-            val bm = snap(q, dp(96))
-            items.add(box(if (bm != null) ImageView(a).apply { setImageBitmap(bm); scaleType = ImageView.ScaleType.FIT_CENTER } else if (d != null) ImageView(a).apply { setImageDrawable(d) } else emoji("📖"), if (q.background != null) 0 else 6, q.background == null) { q.performClick() })
+            items.add(box(ImageView(a).apply { setImageResource(a.resources.getIdentifier("omiga_korane", "drawable", a.packageName)); scaleType = ImageView.ScaleType.FIT_CENTER }, 2) { q.performClick() })
             q.visibility = View.GONE
         } else Toast.makeText(a, "لم أجد أيقونة القرآن", Toast.LENGTH_LONG).show()
         items.add(box(ImageView(a).apply { setImageResource(a.resources.getIdentifier("omiga_radio_3d_logo", "drawable", a.packageName)) }, 2) { a.startActivity(Intent(a, RadioActivity::class.java)) })
@@ -115,7 +114,7 @@ class HomeExtras(private val a: Activity) {
     }
 
     private fun glow(v: View, on: Boolean) {
-        v.animate().scaleX(if (on) 1.35f else 1f).scaleY(if (on) 1.35f else 1f).setDuration(150).start()
+        v.animate().scaleX(if (on) 1.22f else 1f).scaleY(if (on) 1.22f else 1f).setDuration(150).start()
         val root = a.window.decorView as ViewGroup
         halo?.let { root.overlay.remove(it) }
         halo = null
@@ -124,12 +123,12 @@ class HomeExtras(private val a: Activity) {
         v.getLocationInWindow(pos)
         val cx = pos[0] + (v.width * v.scaleX / 2).toInt()
         val cy = pos[1] + (v.height * v.scaleY / 2).toInt()
-        val r = (v.width * 1.25f).toInt()
+        val r = (v.width * 1.05f).toInt()
         val g = GradientDrawable()
         g.shape = GradientDrawable.OVAL
         g.gradientType = GradientDrawable.RADIAL_GRADIENT
         g.gradientRadius = r.toFloat()
-        g.colors = intArrayOf(Color.TRANSPARENT, Color.parseColor("#F2FFC928"), Color.TRANSPARENT)
+        g.colors = intArrayOf(Color.TRANSPARENT, Color.parseColor("#80FFC928"), Color.TRANSPARENT)
         g.setBounds(cx - r, cy - r, cx + r, cy + r)
         root.overlay.add(g)
         halo = g
