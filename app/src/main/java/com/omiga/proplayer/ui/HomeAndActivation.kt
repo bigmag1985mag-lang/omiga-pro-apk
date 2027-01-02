@@ -61,7 +61,7 @@ class SplashIntroActivity : AppCompatActivity() {
     var introTimed = false
 
     try {
-      splashPlayer = ExoPlayer.Builder(this).build().also { exo ->
+      splashPlayer = ExoPlayer.Builder(this).setRenderersFactory(com.omiga.proplayer.ui.OmigaCodec.factory(this)).build().also { exo ->
         pv.player = exo
         val uri = RawResourceDataSource.buildRawResourceUri(R.raw.omiga_intro)
         exo.setMediaItem(MediaItem.fromUri(uri))
@@ -508,7 +508,7 @@ class PlatformHubActivity : AppCompatActivity() {
     }
 
     try {
-      introPlayer = ExoPlayer.Builder(this).build().also { exo ->
+      introPlayer = ExoPlayer.Builder(this).setRenderersFactory(com.omiga.proplayer.ui.OmigaCodec.factory(this)).build().also { exo ->
         pvIntro.player = exo
         val uri = RawResourceDataSource.buildRawResourceUri(spec.rawVideoRes)
         exo.setMediaItem(MediaItem.fromUri(uri))

@@ -41,7 +41,7 @@ class RadioActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        player = ExoPlayer.Builder(this).build()
+        player = ExoPlayer.Builder(this).setRenderersFactory(com.omiga.proplayer.ui.OmigaCodec.factory(this)).build()
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { status.text = "❌ هذه المحطة لا تعمل الآن" }
         })
