@@ -1,118 +1,123 @@
 package com.omiga.proplayer.ui
-
+import com.omiga.proplayer.R
 import android.app.Activity
 import android.content.Intent
-import android.graphics.*
-import android.graphics.drawable.Drawable
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.*
 import android.widget.*
-import com.omiga.proplayer.R
 
 class HomeExtras(private val a: Activity) {
-  private val icons = HashSet<View>()
-  private val halo = Halo()
-  private var current: View? = null
-  private fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
+    private var halo: GradientDrawable? = null
+    private var quran: View? = null
+    private fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
+    private fun id(n: String) = a.resources.getIdentifier(n, "id", a.packageName)
 
-  fun install() {
-    a.window.decorView.post {
-      addIcons()
-      a.window.decorView.post {
-        collect(a.window.decorView)
-        a.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
-          if (old != null && old in icons) unselect(old)
-          if (new != null && new in icons) select(new)
+    fun install() {
+        val decor = a.window.decorView
+        decor.postDelayed({ build() }, 300)
+        decor.postDelayed({ quran?.visibility = View.GONE }, 1500)
+    }
+
+    private fun isQuran(v: View): Boolean {
+        var t = ""
+        if (v.id != View.NO_ID) try { t += a.resources.getResourceEntryName(v.id) } catch (e: Exception) {}
+        t += " " + (v.contentDescription ?: "")
+        if (v is TextView) t += " " + v.text
+        return listOf("quran", "قرآن", "القران", "📖").any { t.contains(it, true) }
+    }
+
+    private fun search(v: View, skip: View): View? {
+        if (v === skip) return null
+        if (isQuran(v)) {
+            var c: View = v
+            while (!c.hasOnClickListeners() && c.parent is View) c = c.parent as View
+            if (c.hasOnClickListeners()) return c
         }
-        a.currentFocus?.let { if (it in icons) select(it) }
-      }
+        if (v is ViewGroup) for (i in 0 until v.childCount) search(v.getChildAt(i), skip)?.let { return it }
+        return null
     }
-  }
 
-  private fun addIcons() {
-    val last = a.findViewById<View>(R.id.hubCrunchy) ?: return
-    val row = last.parent as? LinearLayout ?: return
-    fun add(inner: View, label: String, open: () -> Unit) {
-      val box = FrameLayout(a)
-      box.setBackgroundResource(R.drawable.bg_gtv_circle_ring)
-      box.setPadding(dp(4), dp(4), dp(4), dp(4))
-      box.addView(inner, FrameLayout.LayoutParams(-1, -1))
-      box.contentDescription = label
-      box.isFocusable = true
-      box.isClickable = true
-      box.setOnClickListener { open() }
-      val lp = LinearLayout.LayoutParams(last.layoutParams.width, last.layoutParams.height)
-      lp.marginStart = dp(14)
-      row.addView(box, lp)
+    private fun image(v: View): ImageView? {
+        if (v is ImageView) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) image(v.getChildAt(i))?.let { return it }
+        return null
     }
-    val yoda = ImageView(a)
-    yoda.setImageResource(R.drawable.ic_yoda_diamond_modern)
-    add(yoda, "Yoda TV") { a.startActivity(Intent(a, YodaWebActivity::class.java)) }
-    val radio = TextView(a)
-    radio.text = "📻"
-    radio.textSize = 28f
-    radio.gravity = Gravity.CENTER
-    add(radio, "Radio") { a.startActivity(Intent(a, RadioActivity::class.java)) }
-  }
 
-  private fun collect(v: View) {
-    if (v.isClickable && v.isFocusable && v.width in 1..dp(200) && v.height <= dp(120)) {
-      icons.add(v)
-      v.stateListAnimator = null
+    private fun box(content: View, click: () -> Unit): FrameLayout {
+        val f = FrameLayout(a)
+        val ring = a.resources.getIdentifier("bg_gtv_circle_ring", "drawable", a.packageName)
+        if (ring != 0) f.setBackgroundResource(ring)
+        f.addView(content, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(10), dp(10), dp(10), dp(10)) })
+        f.isFocusable = true
+        f.isClickable = true
+        f.setOnClickListener { click() }
+        return f
     }
-    if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i))
-  }
 
-  private fun select(v: View) {
-    current = v
-    v.animate().scaleX(1.3f).scaleY(1.3f).setDuration(150).withEndAction {
-      if (current === v) {
-        val root = a.window.decorView
-        val p = IntArray(2)
-        v.getLocationInWindow(p)
-        val w = v.width * v.scaleX
-        val h = v.height * v.scaleY
-        halo.cx = p[0] + w / 2
-        halo.cy = p[1] + h / 2
-        halo.rx = w / 2 * 1.75f
-        halo.ry = h / 2 * 1.75f
-        halo.setBounds(0, 0, root.width, root.height)
-        root.overlay.remove(halo)
-        root.overlay.add(halo)
-        halo.invalidateSelf()
-      }
-    }.start()
-  }
+    private fun emoji(s: String) = TextView(a).apply { text = s; textSize = 22f; gravity = Gravity.CENTER }
 
-  private fun unselect(v: View) {
-    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-    if (current === v) {
-      current = null
-      a.window.decorView.overlay.remove(halo)
-    }
-  }
+    private fun build() {
+        val first = a.findViewById<View>(id("hubNetflix")) ?: return
+        val row = first.parent as ViewGroup
+        val q = search(a.window.decorView, row)
+        quran = q
+        val items = mutableListOf<View>()
+        if (q != null) {
+            val d = image(q)?.drawable?.constantState?.newDrawable()
+            items.add(box(if (d != null) ImageView(a).apply { setImageDrawable(d) } else emoji("📖")) { q.performClick() })
+            q.visibility = View.GONE
+        } else Toast.makeText(a, "لم أجد أيقونة القرآن", Toast.LENGTH_LONG).show()
+        items.add(box(emoji("📻")) { a.startActivity(Intent(a, RadioActivity::class.java)) })
+        val yoda = ImageView(a)
+        yoda.setImageResource(a.resources.getIdentifier("ic_yoda_diamond_modern", "drawable", a.packageName))
+        items.add(box(yoda) { a.startActivity(Intent(a, YodaWebActivity::class.java)) })
 
-  fun onTouch(e: MotionEvent) {
-    if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-      val r = Rect()
-      icons.firstOrNull { it.isShown && it.getGlobalVisibleRect(r) && r.contains(e.rawX.toInt(), e.rawY.toInt()) }?.let { select(it) }
-    } else if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
-      current?.let { v -> v.postDelayed({ unselect(v) }, 250) }
+        val size = minOf(dp(64), a.resources.displayMetrics.widthPixels / 11)
+        var at = row.indexOfChild(first)
+        for (v in items) row.addView(v, at++, LinearLayout.LayoutParams(size, size))
+        val all = items + listOf("hubNetflix", "hubPrime", "hubDisney", "hubHbo", "hubShahid", "hubCrunchy")
+            .mapNotNull { a.findViewById<View>(id(it)) }
+        for (v in all) {
+            val lp = v.layoutParams
+            lp.width = size
+            lp.height = size
+            if (lp is LinearLayout.LayoutParams) { lp.weight = 0f; lp.setMargins(dp(5), 0, dp(5), 0) }
+            v.layoutParams = lp
+            v.isFocusable = true
+            v.setOnTouchListener { view, e ->
+                if (e.action == MotionEvent.ACTION_DOWN) glow(view, true)
+                if (e.action == MotionEvent.ACTION_UP || e.action == MotionEvent.ACTION_CANCEL)
+                    view.postDelayed({ if (!view.isFocused) glow(view, false) }, 500)
+                false
+            }
+        }
+        var p: View? = row
+        while (p is ViewGroup) { p.clipChildren = false; p.clipToPadding = false; p = p.parent as? View }
+        row.viewTreeObserver.addOnGlobalFocusChangeListener { o, n ->
+            if (o != null && o in all) glow(o, false)
+            if (n != null && n in all) glow(n, true)
+        }
     }
-  }
 
-  private class Halo : Drawable() {
-    var cx = 0f; var cy = 0f; var rx = 1f; var ry = 1f
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      shader = RadialGradient(0f, 0f, 1f,
-        intArrayOf(0x00FFD54F, 0x00FFD54F, 0xFFFFD54F.toInt(), 0x99FFB300.toInt(), 0x00FFB300),
-        floatArrayOf(0f, 0.52f, 0.6f, 0.75f, 1f), Shader.TileMode.CLAMP)
+    private fun glow(v: View, on: Boolean) {
+        v.animate().scaleX(if (on) 1.35f else 1f).scaleY(if (on) 1.35f else 1f).setDuration(150).start()
+        val root = a.window.decorView as ViewGroup
+        halo?.let { root.overlay.remove(it) }
+        halo = null
+        if (!on) return
+        val pos = IntArray(2)
+        v.getLocationInWindow(pos)
+        val cx = pos[0] + (v.width * v.scaleX / 2).toInt()
+        val cy = pos[1] + (v.height * v.scaleY / 2).toInt()
+        val r = (v.width * 1.25f).toInt()
+        val g = GradientDrawable()
+        g.shape = GradientDrawable.OVAL
+        g.gradientType = GradientDrawable.RADIAL_GRADIENT
+        g.gradientRadius = r.toFloat()
+        g.colors = intArrayOf(Color.TRANSPARENT, Color.parseColor("#F2FFC928"), Color.TRANSPARENT)
+        g.setBounds(cx - r, cy - r, cx + r, cy + r)
+        root.overlay.add(g)
+        halo = g
     }
-    override fun draw(c: Canvas) {
-      c.save(); c.translate(cx, cy); c.scale(rx, ry); c.drawCircle(0f, 0f, 1f, paint); c.restore()
-    }
-    override fun setAlpha(alpha: Int) {}
-    override fun setColorFilter(f: ColorFilter?) {}
-    @Deprecated("Deprecated in Java")
-    override fun getOpacity() = PixelFormat.TRANSLUCENT
-  }
 }

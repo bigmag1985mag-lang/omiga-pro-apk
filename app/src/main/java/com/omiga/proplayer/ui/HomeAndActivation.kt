@@ -151,7 +151,7 @@ class SplashIntroActivity : AppCompatActivity() {
 
 class HomeActivity : AppCompatActivity() {
   private var homeExtras: HomeExtras? = null
-  override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { homeExtras?.onTouch(ev); return super.dispatchTouchEvent(ev) }
+  
   override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean { SoundHelper.onKey(event); return super.dispatchKeyEvent(event) }
   override fun startActivity(intent: android.content.Intent?, options: android.os.Bundle?) { SoundHelper.transition(); super.startActivity(intent, options) }
 
